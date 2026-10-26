@@ -569,6 +569,7 @@ private fun StatusOverlay(
         state.observer == null && !state.locationEnabled -> stringResource(R.string.status_location_disabled)
         state.observer == null -> stringResource(R.string.status_waiting_for_location)
         state.compassAccuracy <= SensorManager.SENSOR_STATUS_ACCURACY_LOW -> stringResource(R.string.status_calibrate_compass)
+        state.magneticInterference -> stringResource(R.string.status_magnetic_interference)
         else -> null
     }
 

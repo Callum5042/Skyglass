@@ -61,7 +61,7 @@ import com.skyglass.render.TapOutcome
 import com.skyglass.render.TapPick
 import com.skyglass.render.TapResolver
 import com.skyglass.sensors.LocationSource
-import com.skyglass.sensors.MagneticDeclination
+import com.skyglass.sensors.ExpectedMagneticField
 import com.skyglass.sensors.OrientationSensor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -127,6 +127,8 @@ data class SkyUiState(
     val observer: Observer? = null,
     val hasRotationSensor: Boolean = true,
     val compassAccuracy: Int = SensorManager.SENSOR_STATUS_UNRELIABLE,
+    /** Something nearby disturbs the magnetic field enough that north is wrong. */
+    val magneticInterference: Boolean = false,
     val locationEnabled: Boolean = true,
     val constellationLabels: List<ConstellationLabel> = emptyList(),
     val selectedStar: SelectedStar? = null,
@@ -375,6 +377,11 @@ class SkyViewModel(application: Application) : AndroidViewModel(application) {
         }
         viewModelScope.launch {
             orientationSensor.accuracy.collect { accuracy -> _uiState.update { it.copy(compassAccuracy = accuracy) } }
+        }
+        viewModelScope.launch {
+            orientationSensor.magneticInterference.collect { disturbed ->
+                _uiState.update { it.copy(magneticInterference = disturbed) }
+            }
         }
     }
 
@@ -896,10 +903,9 @@ class SkyViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun onLocation(location: Location) {
         val altitude = if (location.hasAltitude()) location.altitude else 0.0
-        val declination = MagneticDeclination.degrees(
-            location.latitude, location.longitude, altitude, System.currentTimeMillis(),
-        )
-        val observer = Observer(location.latitude, location.longitude, declination)
+        val field = ExpectedMagneticField.at(location.latitude, location.longitude, altitude, System.currentTimeMillis())
+        orientationSensor.setExpectedField(field)
+        val observer = Observer(location.latitude, location.longitude, field.declinationDeg)
         renderInputs.observer = observer
         _uiState.update { it.copy(observer = observer, locationEnabled = true) }
         updateBodies() // the Moon's parallax depends on where we are

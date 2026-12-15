@@ -7,6 +7,7 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.hardware.SensorManager
 import android.location.Location
+import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -60,6 +61,7 @@ import com.skyglass.render.SkyZoom
 import com.skyglass.render.TapOutcome
 import com.skyglass.render.TapPick
 import com.skyglass.render.TapResolver
+import com.skyglass.sensors.LocationFixTracker
 import com.skyglass.sensors.LocationSource
 import com.skyglass.sensors.ExpectedMagneticField
 import com.skyglass.sensors.OrientationSensor
@@ -130,6 +132,7 @@ data class SkyUiState(
     /** Something nearby disturbs the magnetic field enough that north is wrong. */
     val magneticInterference: Boolean = false,
     val locationEnabled: Boolean = true,
+    val locationStale: Boolean = false,
     val constellationLabels: List<ConstellationLabel> = emptyList(),
     val selectedStar: SelectedStar? = null,
     /** Sun, Moon and planets as of the last update; empty until the observer's location is known. */
@@ -242,6 +245,7 @@ class SkyViewModel(application: Application) : AndroidViewModel(application) {
     private var meteorShowers: List<MeteorShower> = emptyList()
 
     private val locationSource = LocationSource(application)
+    private val locationFixes = LocationFixTracker()
     private var locationJob: Job? = null
     private var bodyJob: Job? = null
     private var riseSetJob: Job? = null
@@ -869,6 +873,8 @@ class SkyViewModel(application: Application) : AndroidViewModel(application) {
         if (bodyJob != null) return
         bodyJob = viewModelScope.launch {
             while (true) {
+                val stale = locationFixes.isStale(SystemClock.elapsedRealtimeNanos())
+                _uiState.update { it.copy(locationStale = stale) }
                 updateBodies()
                 delay(BODY_UPDATE_INTERVAL_MS)
             }
@@ -902,12 +908,19 @@ class SkyViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun onLocation(location: Location) {
+        if (!locationFixes.accept(location.elapsedRealtimeNanos)) return
         val altitude = if (location.hasAltitude()) location.altitude else 0.0
         val field = ExpectedMagneticField.at(location.latitude, location.longitude, altitude, System.currentTimeMillis())
         orientationSensor.setExpectedField(field)
         val observer = Observer(location.latitude, location.longitude, field.declinationDeg)
         renderInputs.observer = observer
-        _uiState.update { it.copy(observer = observer, locationEnabled = true) }
+        val previous = _uiState.value.observer
+        val moved = previous?.latitudeDeg != observer.latitudeDeg || previous.longitudeDeg != observer.longitudeDeg
+        if (moved) tonightJob?.cancel()
+        val stale = locationFixes.isStale(SystemClock.elapsedRealtimeNanos())
+        _uiState.update {
+            it.copy(observer = observer, locationStale = stale, tonight = if (moved) null else it.tonight)
+        }
         updateBodies() // the Moon's parallax depends on where we are
         updateSkyBrightness(location.latitude, location.longitude)
     }

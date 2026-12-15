@@ -3,6 +3,8 @@
 
     <string name="status_no_rotation_sensor">This device has no rotation vector sensor, so Skyglass can’t tell where it’s pointing.</string>
     <string name="status_location_permission">Skyglass needs your location to work out which stars are overhead.</string>
+    <string name="status_location_stale">Location is at least an hour old. The sky may be inaccurate if you’ve moved.</string>
+    <string name="status_location_cached">Location is off. Showing the sky at your last known location.</string>
     <string name="status_loading_stars">Loading stars…</string>
     <string name="status_location_disabled">Location is turned off. Turn it on in system settings to see the sky.</string>
     <string name="status_waiting_for_location">Waiting for location…</string>

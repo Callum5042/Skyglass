@@ -39,16 +39,10 @@ class LocationSource(private val context: Context) {
     fun updates(): Flow<Location> = callbackFlow {
         val providers = usableProviders()
 
-        // Time of the newest fix sent so far; a cached fix older than this must not overwrite it.
-        var newestTime = Long.MIN_VALUE
-
         providers
             .mapNotNull { lastKnown(it) }
-            .maxByOrNull { it.time }
-            ?.let {
-                newestTime = it.time
-                trySend(it)
-            }
+            .maxByOrNull { it.elapsedRealtimeNanos }
+            ?.let { trySend(it) }
 
         // Balanced quality never powers up GPS, and outdoors at night there is often no Wi-Fi or
         // cell fix to fall back on. Updates are throttled and stop when the screen pauses.
@@ -63,23 +57,16 @@ class LocationSource(private val context: Context) {
             .build()
         // One listener per provider: registering the same listener again replaces its earlier request.
         // Disabled providers are registered too and start delivering once Location is turned on, even
-        // from the Quick Settings shade, which does not pause the activity. A cached fix, when one
-        // survives the provider being disabled, is shown straight away if newer than any already sent.
-        // All callbacks run on the main executor, so newestTime needs no locking.
+        // from the Quick Settings shade. The view model checks ordering across all subscriptions.
         val listeners = providers.map { provider ->
             object : LocationListenerCompat {
                 override fun onLocationChanged(location: Location) {
-                    newestTime = maxOf(newestTime, location.time)
                     trySend(location)
                 }
 
                 @SuppressLint("MissingPermission") // guarded by the caller of updates()
                 override fun onProviderEnabled(provider: String) {
-                    val cached = lastKnown(provider) ?: return
-                    if (cached.time > newestTime) {
-                        newestTime = cached.time
-                        trySend(cached)
-                    }
+                    lastKnown(provider)?.let { trySend(it) }
                 }
             }.also { listener ->
                 LocationManagerCompat.requestLocationUpdates(

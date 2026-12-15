@@ -117,10 +117,12 @@ fun SkyScreen(viewModel: SkyViewModel = viewModel()) {
     // The naked-eye limit the viewing signs are worked out for: the slider if set, else the light-pollution map.
     val viewingLimit = ViewingGuide.limitingMagnitude(state.limitingMagnitude, state.skyBrightness)
 
+    var locationRequestDenied by rememberSaveable { mutableStateOf(false) }
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { grants ->
         hasLocationPermission = grants.values.any { it }
+        locationRequestDenied = !hasLocationPermission
         if (hasLocationPermission) viewModel.startLocationUpdates()
     }
 
@@ -144,7 +146,7 @@ fun SkyScreen(viewModel: SkyViewModel = viewModel()) {
     val catalogueLoaded = state.starCount != null
     // Only while resumed: the composition outlives a backgrounded activity, and delay() keeps ticking.
     val lifecycleOwner = LocalLifecycleOwner.current
-    LaunchedEffect(tonightOpen, locationKnown, catalogueLoaded, lifecycleOwner) {
+    LaunchedEffect(tonightOpen, state.observer?.latitudeDeg, state.observer?.longitudeDeg, catalogueLoaded, lifecycleOwner) {
         if (!tonightOpen) return@LaunchedEffect
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) {
@@ -211,7 +213,7 @@ fun SkyScreen(viewModel: SkyViewModel = viewModel()) {
     }
 
     LaunchedEffect(Unit) {
-        if (!hasLocationPermission) permissionLauncher.launch(LOCATION_PERMISSIONS)
+        if (!hasLocationPermission && !locationRequestDenied) permissionLauncher.launch(LOCATION_PERMISSIONS)
     }
 
     LifecycleResumeEffect(viewModel) {
@@ -219,6 +221,7 @@ fun SkyScreen(viewModel: SkyViewModel = viewModel()) {
         // a one-time grant may have expired, while we were paused. Revoking one in settings kills
         // the process, so that case never gets here.
         hasLocationPermission = viewModel.hasLocationPermission()
+        if (hasLocationPermission) locationRequestDenied = false
         hasCameraPermission = viewModel.hasCameraPermission()
         if (hasCameraPermission) viewModel.onCameraPermissionGranted()
         if (!hasCameraPermission && viewModel.uiState.value.viewMode == ViewMode.CAMERA) {
@@ -432,6 +435,7 @@ fun SkyScreen(viewModel: SkyViewModel = viewModel()) {
                     StatusOverlay(
                         state = state,
                         hasLocationPermission = hasLocationPermission,
+                        locationRequestDenied = locationRequestDenied,
                         onRequestPermission = { permissionLauncher.launch(LOCATION_PERMISSIONS) },
                         onOpenSettings = {
                             try {
@@ -558,6 +562,7 @@ private fun SkyGlView(viewModel: SkyViewModel, modifier: Modifier = Modifier) {
 private fun StatusOverlay(
     state: SkyUiState,
     hasLocationPermission: Boolean,
+    locationRequestDenied: Boolean,
     onRequestPermission: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
@@ -594,11 +599,6 @@ private fun StatusOverlay(
                 textAlign = TextAlign.Center,
             )
         }
-        if (state.cameraProblem == CameraProblem.PERMISSION_BLOCKED) {
-            OutlinedButton(onClick = onOpenSettings) {
-                Text(stringResource(R.string.action_open_settings), color = StatusTextColor)
-            }
-        }
         if (message != null) {
             Text(
                 text = message,
@@ -613,6 +613,19 @@ private fun StatusOverlay(
             }
         }
         val observer = state.observer
+        // A dismissed dialog and a permanently blocked request can look identical. Offer both routes.
+        if ((!hasLocationPermission && locationRequestDenied) || state.cameraProblem == CameraProblem.PERMISSION_BLOCKED) {
+            OutlinedButton(onClick = onOpenSettings) {
+                Text(stringResource(R.string.action_open_settings), color = StatusTextColor)
+            }
+        }
+        if (hasLocationPermission && observer != null && (state.locationStale || !state.locationEnabled)) {
+            Text(
+                stringResource(if (state.locationEnabled) R.string.status_location_stale else R.string.status_location_cached),
+                color = StatusTextColor,
+                textAlign = TextAlign.Center,
+            )
+        }
         if (state.starCount != null && observer != null) {
             Text(
                 text = stringResource(

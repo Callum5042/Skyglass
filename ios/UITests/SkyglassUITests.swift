@@ -14,6 +14,9 @@ final class SkyglassUITests: XCTestCase {
     private func tap(_ prefix: String, file: StaticString = #filePath, line: UInt = #line) {
         let e = button(prefix)
         XCTAssertTrue(e.waitForExistence(timeout: 12), "Missing button: " + prefix, file: file, line: line)
+        if !e.isHittable {
+            for _ in 0..<6 where !e.isHittable { app.webViews.first.swipeUp() }
+        }
         e.tap()
     }
     private func capture(_ title: String) {

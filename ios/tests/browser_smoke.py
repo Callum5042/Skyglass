@@ -30,6 +30,13 @@ with sync_playwright() as p:
     assert page.locator('#content button').count()>=3
     page.get_by_role('button',name='Close',exact=True).click()
     page.get_by_role('button',name='Display',exact=True).click()
+    matched = page.get_by_role('button',name='Match my sky')
+    expect(matched).to_contain_text('17.96 mag/arcsec')
+    matched.click()
+    assert 4 < float(page.get_by_label('Faintest star magnitude').input_value()) < 5
+    value=page.evaluate("async()=>[await SkyLayers.brightness(89,0),await SkyLayers.brightness(51.4779,0)]")
+    assert value[0] is None and abs(value[1]['sqm']-17.95856944)<1e-6
+    page.get_by_label('Altitude grid').check()
     page.get_by_label('Red night mode').check()
     page.get_by_label('Latitude',exact=True).fill('-33.87')
     page.get_by_label('Longitude',exact=True).fill('151.21')
@@ -37,7 +44,13 @@ with sync_playwright() as p:
     assert 'Manual location' in page.locator('#content').inner_text()
     page.get_by_role('button',name='Close',exact=True).click()
     assert page.locator('body').evaluate("b=>b.classList.contains('night')")
+    page.get_by_role('button',name='Search',exact=True).click()
+    page.get_by_role('searchbox').fill('Jupiter')
+    page.locator('#content button').first.click()
+    assert page.get_by_text('Moon gallery',exact=True).is_visible()
+    page.get_by_text('Europa',exact=True).first.click()
+    assert 'next set' in page.locator('#content').inner_text()
     assert not errors,errors
     assert not remote,remote
-    print("Offline chart: drag, search M31, credited photo, Find, Tonight, manual location and red mode passed; no remote requests.")
+    print("Offline chart: drag, search M31, credited photo, Find, Tonight, Bortle grid sampling, manual location, Jupiter gallery and red mode passed; no remote requests.")
     b.close()

@@ -12,7 +12,9 @@ python3 ios/prepare.py
 project=(-project ios/Skyglass.xcodeproj -scheme Skyglass)
 xcodebuild -version
 xcrun simctl list runtimes
-udid="$(xcrun simctl list -j devices available | python3 ios/ci/select-iphone.py)"
+xcodebuild "${project[@]}" -showdestinations | tee "$out/destinations.txt"
+udid="$(xcrun simctl list -j devices available | python3 ios/ci/select-iphone.py "$out/destinations.txt")"
+echo "Testing eligible iPhone simulator $udid"
 if ! xcrun simctl list devices booted | grep -F "$udid" >/dev/null; then xcrun simctl boot "$udid"; fi
 xcrun simctl bootstatus "$udid" -b
 # A real-device target is compile checked only. No team, key, secret or Apple upload.

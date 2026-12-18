@@ -16,9 +16,9 @@ xcodebuild "${project[@]}" -showdestinations | tee "$out/destinations.txt"
 udid="$(xcrun simctl list -j devices available | python3 ios/ci/select-iphone.py "$out/destinations.txt")"
 echo "Testing eligible iPhone simulator $udid"
 if ! xcrun simctl list devices booted | grep -F "$udid" >/dev/null; then xcrun simctl boot "$udid"; fi
-xcrun simctl bootstatus "$udid" -b
 # A real-device target is compile checked only. No team, key, secret or Apple upload.
 xcodebuild "${project[@]}" -configuration Release -destination 'generic/platform=iOS' -derivedDataPath "$dd/device" CODE_SIGNING_ALLOWED=NO build
+xcrun simctl bootstatus "$udid" -b
 # The same simulator .app exercised by XCUITest is packaged for downstream use.
 xcodebuild "${project[@]}" -configuration Debug -destination "id=$udid" -derivedDataPath "$dd/sim" -parallel-testing-enabled NO -resultBundlePath "$out/Skyglass.xcresult" test
 app="$dd/sim/Build/Products/Debug-iphonesimulator/Skyglass.app"

@@ -1,0 +1,8 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'"><title>Skyglass</title><link rel="stylesheet" href="sky.css"></head>
+<body><main id="sky"><canvas id="chart" aria-label="Interactive sky chart"></canvas>
+<header><div class="brand"><i>✧</i> Skyglass</div><div id="status" role="status">Loading catalogue…</div></header>
+<button id="target" hidden aria-label="Clear find target"></button><div id="readout"></div>
+<nav aria-label="Sky tools"><button id="search">Search</button><button id="tonight">Tonight</button><button id="display">Display</button></nav></main>
+<section id="sheet" hidden aria-labelledby="title"><div class="sheethead"><h1 id="title"></h1><button id="close">Close</button></div><div id="content"></div></section>
+<script src="vendor/astronomy.browser.min.js"></script><script src="catalog.js"></script><script src="sky.js"></script></body></html>

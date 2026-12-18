@@ -1,0 +1,44 @@
+name: Skyglass
+options:
+  bundleIdPrefix: com.skyglass
+  deploymentTarget:
+    iOS: "16.0"
+settings:
+  base:
+    IPHONEOS_DEPLOYMENT_TARGET: "16.0"
+    SWIFT_VERSION: "5.0"
+    TARGETED_DEVICE_FAMILY: "1"
+targets:
+  Skyglass:
+    type: application
+    platform: iOS
+    sources:
+      - App
+      - path: Generated/Sky
+        type: folder
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.skyglass.ios
+        INFOPLIST_FILE: Info.plist
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+  SkyglassUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: Skyglass
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.skyglass.ios.uitests
+        TEST_TARGET_NAME: Skyglass
+schemes:
+  Skyglass:
+    build:
+      targets:
+        Skyglass: all
+        SkyglassUITests: [test]
+    test:
+      targets: [SkyglassUITests]

@@ -1,0 +1,46 @@
+name: iPhone build and simulator tests
+on:
+  push:
+    paths:
+      - 'ios/**'
+      - 'app/src/main/assets/**'
+      - '.github/workflows/ios.yml'
+  pull_request:
+    paths:
+      - 'ios/**'
+      - 'app/src/main/assets/**'
+      - '.github/workflows/ios.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ios-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  simulator:
+    name: Build and exercise iPhone
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ensure XcodeGen is available
+        run: command -v xcodegen || brew install xcodegen
+      - name: Build iPhone app and run simulator UI tests
+        run: bash ios/ci/build-test.sh
+      - name: Upload simulator app and screenshot
+        uses: actions/upload-artifact@v4
+        with:
+          name: Skyglass-iPhone-Simulator
+          path: |
+            ios/results/Skyglass-iPhone-Simulator.zip
+            ios/results/Skyglass-iPhone.png
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload XCTest results (includes individual screen captures)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Skyglass-XCTest
+          path: ios/results/*.xcresult
+          if-no-files-found: warn
+          retention-days: 14

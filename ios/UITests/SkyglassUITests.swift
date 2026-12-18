@@ -7,16 +7,22 @@ final class SkyglassUITests: XCTestCase {
         app = XCUIApplication()
         app.launchArguments = ["-skyglass-demo"]
         app.launch()
+        // A bare accessibility web view exists before the offline catalogue and scripts finish loading.
+        XCTAssertTrue(button("Search").waitForExistence(timeout: 25))
     }
     private func button(_ prefix: String) -> XCUIElement {
         app.webViews.buttons.matching(NSPredicate(format: "label BEGINSWITH[c] %@", prefix)).firstMatch
     }
     private func tap(_ prefix: String, file: StaticString = #filePath, line: UInt = #line) {
         let e = button(prefix)
-        XCTAssertTrue(e.waitForExistence(timeout: 12), "Missing button: " + prefix, file: file, line: line)
-        if !e.isHittable {
-            for _ in 0..<6 where !e.isHittable { app.webViews.firstMatch.swipeUp() }
+        if !e.waitForExistence(timeout: 4) || !e.isHittable {
+            // WebKit need not expose off-screen nodes until their scroll region comes into view.
+            for _ in 0..<6 {
+                if e.exists && e.isHittable { break }
+                app.webViews.firstMatch.swipeUp()
+            }
         }
+        XCTAssertTrue(e.exists && e.isHittable, "Missing or unreachable button: " + prefix, file: file, line: line)
         e.tap()
     }
     private func capture(_ title: String) {

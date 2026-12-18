@@ -16,6 +16,7 @@ for key,devices in groups.items():
     version=tuple(map(int,match[1].split("-")))
     for d in devices:
         if d.get("isAvailable") and d["name"].startswith("iPhone") and d["udid"].lower() in eligible:
-            choices.append((version, "Pro" not in d["name"], d["name"], d["udid"]))
+            model=re.search(r"iPhone (\d+)",d["name"])
+            choices.append((version, int(model[1]) if model else 0, "Pro" not in d["name"], d["name"], d["udid"]))
 if not choices: sys.exit("No available iPhone simulator runtime; check the runner image and selected Xcode.")
 print(max(choices)[-1])

@@ -109,6 +109,7 @@ function draw(){
    if(boxes.some(q=>x<q[0]+q[2]&&x+ww>q[0]&&Math.abs(y-q[1])<14))continue;
    ctx.fillStyle=night?'#ffa18f':'#e0eaf1';ctx.fillText(name,x,y);boxes.push([x,y,ww])
  }
+ $('tools').hidden=false; // First frame is interactive; do not expose dead tool buttons during a cold launch.
  let [bearing,elevation]=azAlt(b.front);
  $('readout').textContent=format(bearing)+' az · '+format(elevation)+' alt · '+format(camera?camFov:fov)+' field'+(camera?' · camera':'');
  if(target){let p=project(target.v),sep=Math.acos(clamp(dot(target.v,b.front),-1,1))/t;
@@ -175,6 +176,16 @@ function toggle(label,val,fn){let l=make('label'),i=make('input');i.type='checkb
 function hardware(cmd){if(!bridge(cmd)){note('This control needs the iPhone app. Drag or enter coordinates instead.');if(active==='display')showDisplay()}}
 function showDisplay(){
  openSheet('display','Display');if(last)para(last,'meta');
+ heading('Observer');para(place+' · '+lat.toFixed(3)+'°, '+lon.toFixed(3)+'°','meta');
+ row('Use my location','Optional; your coordinates stay on this iPhone',()=>hardware('location'));
+ let coords=make('div',undefined,'coords');content.append(coords);let la=coord('Latitude',lat,-90,90,coords),lo=coord('Longitude',lon,-180,180,coords);
+ row('Apply coordinates','Use manual location without GPS',()=>{
+   if(!la.value.trim()||!lo.value.trim()||!la.checkValidity()||!lo.checkValidity()||!Number.isFinite(+la.value)||!Number.isFinite(+lo.value)){la.reportValidity();lo.reportValidity();return}
+   lat=+la.value;lon=+lo.value;place='Manual location';last='';if(att){bridge('pointOff');att=null}refresh();showDisplay()
+ });
+ heading('Pointing and camera');row(att?'Stop pointing':'Point with iPhone','Requires a true-north fix; drag works without sensors',()=>hardware(att?'pointOff':'pointOn'));
+ row(camera?'Turn camera off':'Use rear camera','Optional backdrop. Enable pointing to align it with the sky.',()=>hardware(camera?'cameraOff':'cameraOn'));
+ heading('Sky chart');
  toggle('Constellation lines',lines,v=>{lines=v;drawSoon()});
  toggle('Constellation illustrations',art,v=>{art=v;drawSoon()});
  toggle('Milky Way band',band,v=>{band=v;drawSoon()});
@@ -191,19 +202,10 @@ function showDisplay(){
    if(!s){model.append(make('p','Sky brightness unavailable for this location or OS.','meta'));return}
    row('Match my sky','Modelled Bortle '+s.bortle+' · '+s.sqm.toFixed(2)+' mag/arcsec²',()=>{limit=Math.round(clamp(s.mag,1,8)*10)/10;drawSoon();showDisplay()},model)
  });
- heading('Observer');para(place+' · '+lat.toFixed(3)+'°, '+lon.toFixed(3)+'°','meta');
- row('Use my location','Optional; your coordinates stay on this iPhone',()=>hardware('location'));
- let la=coord('Latitude',lat,-90,90),lo=coord('Longitude',lon,-180,180);
- row('Apply coordinates','Use manual location without GPS',()=>{
-   if(!la.value.trim()||!lo.value.trim()||!la.checkValidity()||!lo.checkValidity()||!Number.isFinite(+la.value)||!Number.isFinite(+lo.value)){la.reportValidity();lo.reportValidity();return}
-   lat=+la.value;lon=+lo.value;place='Manual location';last='';if(att){bridge('pointOff');att=null}refresh();showDisplay()
- });
- heading('Pointing and camera');row(att?'Stop pointing':'Point with iPhone','Requires a true-north fix; drag works without sensors',()=>hardware(att?'pointOff':'pointOn'));
- row(camera?'Turn camera off':'Use rear camera','Optional backdrop. Enable pointing to align it with the sky.',()=>hardware(camera?'cameraOff':'cameraOn'));
  heading('Offline catalogue');para(stars.length.toLocaleString()+' stars · '+deep.length+' deep-sky objects · '+figures.length+' constellation figures. Position calculations: Astronomy Engine by Don Cross (MIT).','meta');
  para('Illustrations: Johan Meuris / Stellarium (Free Art License 1.3). Anchor data: Stellarium team (CC BY-SA 4.0). Light-pollution model: EOG/Payne Institute, Colorado School of Mines, and Kyba et al. (CC BY 4.0).','meta');
 }
-function coord(title,n,low,high){const l=make('label',title),i=make('input');i.type='number';i.required=true;i.step='any';i.min=low;i.max=high;i.value=n;l.append(i);content.append(l);return i}
+function coord(title,n,low,high,parent){const l=make('label',title),i=make('input');i.type='number';i.required=true;i.step='any';i.min=low;i.max=high;i.value=n;l.append(i);parent.append(l);return i}
 $('search').onclick=showSearch;$('display').onclick=showDisplay;$('tonight').onclick=showTonight;
 $('target').onclick=()=>{target=null;$('target').hidden=true;drawSoon()};
 window.skyNative=msg=>{

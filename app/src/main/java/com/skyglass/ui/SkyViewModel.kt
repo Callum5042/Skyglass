@@ -20,6 +20,7 @@ import com.skyglass.astro.PlanetMoons
 import com.skyglass.astro.RiseSet
 import com.skyglass.astro.RiseSetTimes
 import com.skyglass.astro.SkyBody
+import com.skyglass.astro.SkyPlacement
 import com.skyglass.astro.SolarSystem
 import com.skyglass.catalog.BodyVertices
 import com.skyglass.catalog.Bortle
@@ -53,6 +54,7 @@ import com.skyglass.catalog.StarVertices
 import com.skyglass.catalog.Tonight
 import com.skyglass.math.Vector3
 import com.skyglass.render.ConstellationHitTest
+import com.skyglass.render.ManualView
 import com.skyglass.render.Observer
 import com.skyglass.render.SkyHitTest
 import com.skyglass.render.SkyRenderInputs
@@ -157,6 +159,8 @@ data class SkyUiState(
      * of view (see `SkyZoom`), or the camera's zoom ratio in the camera view. 1 when not zoomed.
      */
     val zoom: Double = 1.0,
+    /** The user is looking around by dragging the sky, so the view does not follow the phone; see [SkyViewModel.onDrag]. */
+    val manualView: Boolean = false,
     /** The zoom ratio the camera view asks the camera for; kept while the enhanced view is showing. */
     val cameraZoomRatio: Double = 1.0,
     /**
@@ -545,12 +549,16 @@ class SkyViewModel(application: Application) : AndroidViewModel(application) {
      * Starts guiding the user to a search [result] and selects it, so the details card opens (and a
      * constellation is lit up in the sky). The guidance itself is drawn
      * by `SkyOverlay`: an arrow at the edge of the view while the target is off screen, a marker on it
-     * once it is in view. It lasts until [stopNavigation], through taps and the camera switch.
+     * once it is in view. It lasts until [stopNavigation], through taps and the camera switch. While the
+     * user is looking around by hand, the view turns to the target itself.
      */
     fun navigateTo(result: SearchResult) {
         val selection = selectionFor(result.target) ?: return
         _uiState.update { it.copy(tapChoices = null) }
-        applySelection(selection, navigation = NavigationTarget(result, selection.fixedDirection))
+        val navigation = NavigationTarget(result, selection.fixedDirection)
+        applySelection(selection, navigation = navigation)
+        // Moving the phone does nothing while looking around by hand, so the view goes there itself.
+        if (_uiState.value.manualView) navigation.directionIn(_uiState.value.bodies, _uiState.value.moons)?.let(::turnTo)
     }
 
     /**
@@ -741,6 +749,7 @@ class SkyViewModel(application: Application) : AndroidViewModel(application) {
      */
     fun setViewMode(mode: ViewMode) {
         renderInputs.cameraMode = mode == ViewMode.CAMERA
+        if (mode == ViewMode.CAMERA) followPhone() // the camera image only shows where the phone points
         if (mode == ViewMode.ENHANCED) renderInputs.fovYDeg = enhancedFovYDeg
         _uiState.update {
             it.copy(
@@ -769,6 +778,34 @@ class SkyViewModel(application: Application) : AndroidViewModel(application) {
         } else {
             setEnhancedFov(SkyZoom.pinched(enhancedFovYDeg, scale.toDouble()))
         }
+    }
+
+    /**
+     * One step of a one-finger drag, in pixels (y down), over a sky view [heightPx] tall. The first one
+     * takes the view over from the phone, starting where the last frame looked, until [followPhone].
+     * Not in the camera view, where the sky has to stay on the image.
+     */
+    fun onDrag(dxPx: Float, dyPx: Float, heightPx: Int) {
+        if (_uiState.value.viewMode == ViewMode.CAMERA) return
+        val frame = renderInputs.lastHorizonMvp ?: return
+        val from = renderInputs.manualView ?: ManualView.fromFrame(frame)
+        renderInputs.manualView =
+            from.dragged(dxPx.toDouble(), dyPx.toDouble(), SkyViewMath.focalLengthPx(frame, heightPx), heightPx)
+        _uiState.update { if (it.manualView) it else it.copy(manualView = true) }
+    }
+
+    /** Ends looking around by hand: the view shows where the phone points again. */
+    fun followPhone() {
+        renderInputs.manualView = null
+        _uiState.update { if (it.manualView) it.copy(manualView = false) else it }
+    }
+
+    /** Turns the view, while it is moved by hand, to [direction] (equatorial of date). */
+    private fun turnTo(direction: Vector3) {
+        val observer = renderInputs.observer ?: return
+        val jd = AstroTime.julianDate(System.currentTimeMillis())
+        val placement = SkyPlacement.of(direction, jd, observer.latitudeDeg, observer.longitudeDeg)
+        renderInputs.manualView = ManualView(placement.altitudeDeg, placement.azimuthDeg, ManualView.TURN_SMOOTHING_SECONDS)
     }
 
     /** Back to 1× in the view that is showing. */

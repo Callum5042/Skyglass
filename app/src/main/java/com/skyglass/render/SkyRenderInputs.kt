@@ -90,6 +90,8 @@ class SkyRenderInputs {
     /** Draw everything in red, and dim the camera image, to keep the eyes dark-adapted; see [NightMode]. */
     @Volatile var nightMode: Boolean = false
 
+    /** Where the user has dragged the view to; null while it follows the phone. */
+    @Volatile var manualView: ManualView? = null
 
     /**
      * GL thread -> main thread: the MVP used for the most recent frame, so labels and taps can be

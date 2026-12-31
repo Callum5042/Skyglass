@@ -169,6 +169,9 @@
     <string name="status_camera_waiting">Waiting for the camera. It may be in use by another app.</string>
     <string name="action_open_settings">Open settings</string>
 
+    <string name="follow_phone">Follow phone</string>
+    <string name="follow_phone_description">Show the sky where the phone points</string>
+
     <string name="zoom_value_decimal">Zoom %1$.1f×</string>
     <string name="zoom_value_whole">Zoom %1$d×</string>
     <string name="zoom_reset">Reset</string>

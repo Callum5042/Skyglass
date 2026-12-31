@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -147,7 +148,8 @@ private const val ARROW_LABEL_OFFSET_DP = 34f
  * that follow the zoom (the Sun, Moon and planets, deep-sky objects, the compass letters' raise) are
  * worked out from the focal length of that same MVP, so they match the frame on screen mid-pinch.
  *
- * A two-finger pinch reports its scale through [onPinch] (above 1 zooms in) and is never taken for a tap.
+ * A two-finger pinch reports its scale through [onPinch] (above 1 zooms in), and a one-finger drag its
+ * steps through [onDrag] while [dragEnabled]; neither is taken for a tap.
  *
  * @param navigationInsets space in pixels the arrow keeps clear at each edge (toggles, cards, panels)
  */
@@ -170,6 +172,8 @@ fun SkyOverlay(
     showHorizon: Boolean,
     onTap: (x: Float, y: Float, widthPx: Int, heightPx: Int, labelSizesPx: FloatArray) -> Unit,
     onPinch: (scale: Float) -> Unit,
+    dragEnabled: Boolean,
+    onDrag: (dxPx: Float, dyPx: Float, heightPx: Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val textMeasurer = rememberTextMeasurer()
@@ -204,6 +208,8 @@ fun SkyOverlay(
     val density = LocalDensity.current.density
     val currentOnTap by rememberUpdatedState(onTap)
     val currentOnPinch by rememberUpdatedState(onPinch)
+    val currentDragEnabled by rememberUpdatedState(dragEnabled)
+    val currentOnDrag by rememberUpdatedState(onDrag)
     val arrowSizePx = with(LocalDensity.current) { ARROW_SIZE_DP.dp.toPx() }
     val arrowPath = remember(arrowSizePx) {
         Path().apply { // pointing right (+x), centred near the origin; rotated to the target's direction when drawn
@@ -222,7 +228,13 @@ fun SkyOverlay(
 
     Canvas(
         modifier = modifier
-            .pointerInput(Unit) { detectPinch { scale -> currentOnPinch(scale) } }
+            .pointerInput(Unit) {
+                detectPinchAndDrag(
+                    onPinch = { scale -> currentOnPinch(scale) },
+                    dragEnabled = { currentDragEnabled },
+                    onDrag = { step -> currentOnDrag(step.x, step.y, size.height) },
+                )
+            }
             .pointerInput(Unit) {
                 detectTapGestures { offset: Offset ->
                     currentOnTap(offset.x, offset.y, size.width, size.height, currentLabelSizesPx)
@@ -436,19 +448,38 @@ fun SkyOverlay(
 }
 
 /**
- * Reports each step of a two-finger pinch as the factor the fingers' spread changed by, and consumes
- * those moves, so the tap detector after it cancels instead of taking the gesture for a tap. One
- * finger alone is left to the tap detector.
+ * Reports each step of a two-finger pinch as the factor the fingers' spread changed by, and each step
+ * of a one-finger drag once it has gone beyond the touch slop. Those moves are consumed, so the tap
+ * detector after it cancels instead of taking the gesture for a tap; a finger that stays within the
+ * slop is left to it. A finger still down after a pinch does not drag, since fingers rarely lift together.
  */
-private suspend fun PointerInputScope.detectPinch(onPinch: (scale: Float) -> Unit) {
+private suspend fun PointerInputScope.detectPinchAndDrag(
+    onPinch: (scale: Float) -> Unit,
+    dragEnabled: () -> Boolean,
+    onDrag: (step: Offset) -> Unit,
+) {
     awaitEachGesture {
-        awaitFirstDown(requireUnconsumed = false)
+        val down = awaitFirstDown(requireUnconsumed = false)
+        var pinched = false
+        var dragging = false
         do {
             val event = awaitPointerEvent()
             if (event.changes.count { it.pressed } >= 2) {
+                pinched = true
                 val zoom = event.calculateZoom()
                 if (zoom != 1f) onPinch(zoom)
                 event.changes.forEach { if (it.positionChanged()) it.consume() }
+            } else if (!pinched && dragEnabled()) {
+                val finger = event.changes.firstOrNull { it.id == down.id && it.pressed }
+                if (finger != null && finger.positionChanged()) {
+                    if (dragging) {
+                        onDrag(finger.positionChange())
+                        finger.consume()
+                    } else if ((finger.position - down.position).getDistance() > viewConfiguration.touchSlop) {
+                        dragging = true // from here, so the sky does not jump by the slop
+                        finger.consume()
+                    }
+                }
             }
         } while (event.changes.any { it.pressed })
     }

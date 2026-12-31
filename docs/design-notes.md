@@ -41,6 +41,15 @@ SharedPreferences `display_settings`, written at once (the slider when the drag 
 - The fusion stops jumps but cannot fix a wrong north: if the magnetometer settles wrong (near metal), north is wrong. A steel doorframe was seen turning north by ~60° while the rotation vector still reported high accuracy, which reflects only the sensor's calibration.
 - So `MagneticInterference` compares the raw magnetometer with the World Magnetic Model's field at the observer (`ExpectedMagneticField`): strength off by over 25% or dip by over 8° (1 s low-pass, clearing at 15% and 5°) shows a status warning. Dip needs only the tilt, which comes from gravity, so a wrong heading does not hide it. A stray field that is horizontal and square to north changes neither much; at Britain's 66° dip it is caught only from about 45° of error.
 
+## Looking around by hand
+
+- Dragging the sky with one finger takes the view over from the sensors, starting where it was looking, and "Follow phone" gives it back. There is no switch to turn on first: the drag is the switch, and the button's presence says which mode it is. It isn't persisted, so the app always opens pointing where the phone does.
+- `ManualView` is an altitude and azimuth with a level horizon, turned into the orientation the sensor would report. Everything after that (MVPs, taps, labels, arrows) can't tell the difference. Free rotation about the finger was rejected because roll builds up and the horizon ends up tilted.
+- Azimuth speeds up by 1/cos(altitude) to keep the sky under the finger, with a limit near the zenith that scales with the field of view. So right at the zenith the sky lags the finger instead of spinning.
+- Taking over from a phone looking steeply up or down (such as flat on a table) uses the top of the screen for the azimuth, because the centre's is arbitrary there.
+- Choosing a search or Tonight result turns the view to it, since moving the phone would do nothing. The compass warnings are hidden for the same reason.
+- Not in the camera view, where the sky has to stay on the image: drags are ignored there, and switching to it goes back to following the phone.
+
 ## Faintest stars
 
 - The setting is a limiting magnitude L from 1.0 to 7.0 in steps of 0.1. The default, 7.0, means all stars, since the catalogue stops at 6.5. A limit, rather than a brightness scale, is what light pollution actually does: faint stars vanish first. The label also shows a rough Bortle class (Bortle 2001).
@@ -73,7 +82,7 @@ SharedPreferences `display_settings`, written at once (the slider when the drag 
 - Zoom is a magnification, `tan(30°) / tan(fov / 2)`: the ratio of focal lengths. That's how a pinch scales what's under the fingers, and how Camera2 defines `CONTROL_ZOOM_RATIO` (whichever physical lens is in use), so `CameraFov.zoomed` is exact by definition and both views read alike.
 - Everything sized by the view (bodies, deep-sky symbols, compass raise, taps) takes its focal length from the frame's own MVP (`SkyViewMath.focalLengthPx`), never from `fovYDeg`, which the main thread may already have changed mid-pinch.
 - Hand shake grows on screen with the magnification, so in the enhanced view the orientation filter smooths more: `0.1 s × m^0.4`, capped at 0.3 s. The camera view keeps 0.05 s at any zoom, because the image isn't smoothed and the sky must stay on it.
-- The pinch detector consumes two-finger moves, so the tap detector cancels instead of taking a pinch for a tap. One finger is left alone.
+- The pinch and drag detector consumes the moves it uses, so the tap detector cancels instead of taking them for a tap. One finger within the touch slop is left to the tap detector, and the last finger down after a pinch does not drag.
 - The constellation art fades out between 25° and 10°: at 10–20 px per degree it is a blur beyond that.
 - At 1° the catalogue (V ≤ 6.5) leaves most fields empty, and the planets' Keplerian positions (up to ~7′ for Jupiter, ~10′ for Saturn) can visibly misplace them against a nearby star. The magnetometer's few degrees of heading error matter more, though; the guidance arrow finds the target.
 
@@ -233,6 +242,7 @@ SharedPreferences `display_settings`, written at once (the slider when the drag 
 - **A better planet theory (VSOP87)** for deep zoom, and **more labels when zoomed in** (every deep-sky object, named stars).
 - **Planet detail at zoom:** Saturn's rings (Meeus ch. 45 gives their tilt and position angle), surface texture on the planets and the Moon.
 - **Moons:** Mars', Uranus' and Neptune's moons in the sky; eclipses in the planet's shadow and shadow transits; Jupiter's high-accuracy theory (Meeus' E5 method).
+- **Looking around by hand:** a fling that carries on after the finger lifts.
 - **IAU constellation boundaries** (Roman 1987, CDS VI/42). They would give every star a constellation and let a tap on empty sky select one.
 - **Other objects:** asteroids, comets and satellites.
 - **Daylight and twilight sky:** everything is drawn whatever the Sun's altitude.

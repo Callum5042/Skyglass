@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -267,6 +268,8 @@ fun SkyScreen(viewModel: SkyViewModel = viewModel()) {
                     showHorizon = state.showHorizon,
                     onTap = { x, y, width, height, labelSizes -> viewModel.onSkyTapped(x, y, width, height, density, labelSizes) },
                     onPinch = viewModel::onPinch,
+                    dragEnabled = state.viewMode == ViewMode.ENHANCED,
+                    onDrag = viewModel::onDrag,
                     modifier = Modifier.fillMaxSize(),
                 )
                 // A popup, so it sits above everything; anchored in this box, which the overlay fills, at the tap.
@@ -416,8 +419,15 @@ fun SkyScreen(viewModel: SkyViewModel = viewModel()) {
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    if (SkyZoom.isZoomed(state.zoom)) {
-                        ZoomChip(zoom = state.zoom, onReset = viewModel::resetZoom)
+                    val zoomed = SkyZoom.isZoomed(state.zoom)
+                    if (zoomed || state.manualView) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            if (state.manualView) FollowPhoneChip(onClick = viewModel::followPhone)
+                            if (zoomed) ZoomChip(zoom = state.zoom, onReset = viewModel::resetZoom)
+                        }
                     }
                     state.navigation?.let { navigation ->
                         NavigationBanner(
@@ -573,6 +583,8 @@ private fun StatusOverlay(
         state.starCount == null -> stringResource(R.string.status_loading_stars)
         state.observer == null && !state.locationEnabled -> stringResource(R.string.status_location_disabled)
         state.observer == null -> stringResource(R.string.status_waiting_for_location)
+        // The compass has no say in a view moved by hand.
+        state.manualView -> null
         state.compassAccuracy <= SensorManager.SENSOR_STATUS_ACCURACY_LOW -> stringResource(R.string.status_calibrate_compass)
         state.magneticInterference -> stringResource(R.string.status_magnetic_interference)
         else -> null
@@ -639,6 +651,22 @@ private fun StatusOverlay(
                 style = MaterialTheme.typography.bodySmall,
             )
         }
+    }
+}
+
+/** Shown while the user looks around by dragging the sky: a tap goes back to showing where the phone points. */
+@Composable
+private fun FollowPhoneChip(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val description = stringResource(R.string.follow_phone_description)
+    Box(
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .background(CardBackground, RoundedCornerShape(24.dp))
+            .clickable(role = Role.Button, onClickLabel = description, onClick = onClick)
+            .padding(horizontal = 16.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text = stringResource(R.string.follow_phone), color = ActiveTextColor, style = MaterialTheme.typography.labelLarge)
     }
 }
 

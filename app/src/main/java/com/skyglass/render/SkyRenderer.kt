@@ -35,7 +35,8 @@ import kotlin.math.tan
  * buffer is replaced every few seconds as the bodies move, and re-uploaded when its array instance
  * changes.
  *
- * @param orientation latest raw device→magnetic-ENU rotation; smoothed here, once per frame
+ * @param orientation latest raw device→magnetic-ENU rotation; smoothed here, once per frame. Not used
+ *   while the user looks around by hand ([SkyRenderInputs.manualView])
  * @param displayRotation current `Surface.ROTATION_*` value
  * @param pointScale pixels per dp
  */
@@ -255,10 +256,12 @@ class SkyRenderer(
         // Over the camera the sky must keep up with the image, which is not smoothed at any zoom.
         // On black, zooming in magnifies hand shake, so the filter smooths more (see SkyZoom).
         val fovYDeg = inputs.fovYDeg
-        filter.timeConstantSeconds = if (cameraMode) {
-            OrientationFilter.CAMERA_TIME_CONSTANT_SECONDS
-        } else {
-            SkyZoom.smoothingSeconds(fovYDeg, OrientationFilter.DEFAULT_TIME_CONSTANT_SECONDS)
+        // A view moved by hand has no shake to smooth, only its own glide.
+        val manualView = inputs.manualView
+        filter.timeConstantSeconds = when {
+            manualView != null -> manualView.smoothingSeconds
+            cameraMode -> OrientationFilter.CAMERA_TIME_CONSTANT_SECONDS
+            else -> SkyZoom.smoothingSeconds(fovYDeg, OrientationFilter.DEFAULT_TIME_CONSTANT_SECONDS)
         }
 
         val now = System.nanoTime()
@@ -267,7 +270,7 @@ class SkyRenderer(
 
         val vertices = inputs.starVertices ?: return
         val observer = inputs.observer ?: return
-        val rawOrientation = orientation() ?: return
+        val rawOrientation = manualView?.deviceOrientation(observer.declinationDeg, displayRotation()) ?: orientation() ?: return
 
         if (vertices !== uploadedVertices) upload(vertices)
 

@@ -4,6 +4,8 @@ import com.skyglass.catalog.ConstellationSky
 import com.skyglass.math.Matrix4
 import kotlin.math.abs
 import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
 
 /** The constellation under the finger: its abbreviation, the figure's name and how far the tap was from it. */
 data class ConstellationHit(val abbreviation: String, val name: String, val distancePx: Double)
@@ -72,8 +74,8 @@ object ConstellationHitTest {
 
     /**
      * Finds the constellation of [sky] whose figure, as drawn on a [widthPx] by [heightPx] screen, has
-     * a line segment nearest to ([tapX], [tapY]). A segment that runs behind the viewer is cut where it
-     * reaches the viewer's plane, so only the part that is drawn counts. Null if nothing is within
+     * a line segment nearest to ([tapX], [tapY]). A segment is cut where it reaches the viewer's plane or
+     * the edge of the screen, so only the part that is drawn counts. Null if nothing is within
      * [LINE_REACH_DP].
      *
      * @param density pixels per dp
@@ -116,7 +118,7 @@ object ConstellationHitTest {
 
     /**
      * Distance in pixels from the tap to the segment between the two directions, as the GPU draws it
-     * (a straight line in clip space, cut at the near plane), or null if all of it is behind the viewer.
+     * (a straight line in clip space, cut at the near plane and the screen's edges), or null if none of it is drawn.
      */
     private fun distanceToSegment(
         mvp: Matrix4,
@@ -151,7 +153,23 @@ object ConstellationHitTest {
         val dx = pbx - pax
         val dy = pby - pay
         val lengthSquared = dx * dx + dy * dy
-        val t = if (lengthSquared < 1e-12) 0.0 else (((tapX - pax) * dx + (tapY - pay) * dy) / lengthSquared).coerceIn(0.0, 1.0)
+        // The stretch of the segment that is on the screen, from `first` to `last` of its length.
+        var first = 0.0
+        var last = 1.0
+        fun cut(start: Double, delta: Double, limit: Double) {
+            if (delta == 0.0) {
+                if (start < 0.0 || start > limit) last = -1.0
+                return
+            }
+            val atLow = -start / delta
+            val atHigh = (limit - start) / delta
+            first = max(first, min(atLow, atHigh))
+            last = min(last, max(atLow, atHigh))
+        }
+        cut(pax, dx, widthPx.toDouble())
+        cut(pay, dy, heightPx.toDouble())
+        if (first > last) return null
+        val t = if (lengthSquared < 1e-12) 0.0 else (((tapX - pax) * dx + (tapY - pay) * dy) / lengthSquared).coerceIn(first, last)
         return hypot(tapX - (pax + t * dx), tapY - (pay + t * dy))
     }
 }

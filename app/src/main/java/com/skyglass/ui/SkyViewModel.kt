@@ -576,6 +576,9 @@ class SkyViewModel(application: Application) : AndroidViewModel(application) {
             is SearchTarget.RadiantTarget -> _uiState.value.tonight?.showers?.firstOrNull { it.shower.code == target.code }?.let {
                 SearchResult(target, SearchKind.METEOR_SHOWER, getApplication<Application>().getString(R.string.tonight_radiant_title, it.shower.name))
             }
+            // The list can show bodies before the catalogue, and so the search index, has loaded.
+            is SearchTarget.BodyTarget ->
+                SearchResult(target, SearchKind.BODY, getApplication<Application>().getString(target.body.nameRes()))
             else -> searchIndex?.resultFor(target)
         } ?: return
         navigateTo(result)

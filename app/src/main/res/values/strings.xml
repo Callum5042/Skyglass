@@ -44,6 +44,7 @@
     <string name="moon_side_south">%1$s south</string>
     <string name="moon_side_east">%1$s east</string>
     <string name="moon_side_west">%1$s west</string>
+    <string name="navigation_moon_hidden">Behind its planet right now</string>
     <string name="moon_behind_planet">behind the planet</string>
 
     <string name="moon_phase_new">New Moon</string>

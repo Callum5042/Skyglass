@@ -1,15 +1,17 @@
 package com.skyglass.ui
 
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.absoluteOffset
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.DpOffset
@@ -36,7 +38,11 @@ fun TapChoicesMenu(
     onDismiss: () -> Unit,
 ) {
     val nightMode = LocalNightMode.current
-    Box(Modifier.offset { IntOffset(choices.x.roundToInt(), choices.y.roundToInt()) }.size(0.dp)) {
+    // Absolute, because the tap is in pixels from the left edge in right-to-left languages too.
+    Box(
+        Modifier.fillMaxSize().wrapContentSize(AbsoluteAlignment.TopLeft)
+            .absoluteOffset { IntOffset(choices.x.roundToInt(), choices.y.roundToInt()) },
+    ) {
         DropdownMenu(
             expanded = true,
             onDismissRequest = onDismiss,

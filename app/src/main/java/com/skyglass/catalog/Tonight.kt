@@ -71,7 +71,8 @@ data class TonightDeepSky(val obj: DeepSkyObject, val direction: Vector3, val pl
  *
  * Everything is worked out for one instant, [Plan.atJd]: now if it is already dark, else when darkness
  * begins, else (no full darkness) when the Sun is lowest. So a list opened in the afternoon shows the
- * coming night, not the daytime sky.
+ * coming night, not the daytime sky. Where the sky never gets darker than [FAINT_SUN_ALTITUDE_DEG] allows,
+ * meteor showers and deep-sky objects are left out.
  */
 object Tonight {
 
@@ -91,6 +92,9 @@ object Tonight {
 
     /** Astronomical twilight ends when the Sun's centre is this far below the horizon. */
     const val DARK_SUN_ALTITUDE_DEG = -18.0
+
+    /** With the Sun higher than this (the end of nautical twilight) the sky is too bright for meteors and deep-sky objects. */
+    const val FAINT_SUN_ALTITUDE_DEG = -12.0
 
     private const val LOWEST_SUN_STEP_DAYS = 10.0 / (24 * 60)
 
@@ -154,9 +158,10 @@ object Tonight {
                 TonightPlanet(position, placement, setJd)
             }
 
+        val darkEnough = sun.altitudeDeg <= FAINT_SUN_ALTITUDE_DEG
         val date = MeteorShower.localDate(atJd, longitudeDeg)
         val activeShowers = showers
-            .filter { it.isActive(date) }
+            .filter { darkEnough && it.isActive(date) }
             .sortedByDescending { it.zhr }
             .map { shower ->
                 val days = shower.daysFromPeak(date)
@@ -165,7 +170,7 @@ object Tonight {
             }
 
         val brightDeepSky = deepSky.indices
-            .filter { deepSky[it].vmag?.let { vmag -> vmag <= MAX_DEEP_SKY_MAGNITUDE } == true }
+            .filter { darkEnough && deepSky[it].vmag?.let { vmag -> vmag <= MAX_DEEP_SKY_MAGNITUDE } == true }
             .map { TonightDeepSky(deepSky[it], deepSkyDirections[it], place(deepSkyDirections[it], atJd)) }
             .filter { it.placement.altitudeDeg >= MIN_DEEP_SKY_ALTITUDE_DEG }
             .sortedBy { it.obj.vmag }

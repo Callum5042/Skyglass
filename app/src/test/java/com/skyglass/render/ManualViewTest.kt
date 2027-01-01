@@ -110,4 +110,87 @@ class ManualViewTest {
         assertEquals(-90.0, taken.altitudeDeg, 1e-5)
         assertAngleDegEquals(declinationDeg, taken.azimuthDeg, 1e-5)
     }
+
+    /** A phone held to show [view], then turned by [rollDeg] about its line of sight. */
+    private fun rolled(view: ManualView, rollDeg: Double, rotation: Int): Matrix4 {
+        val screen = SkyViewMath.deviceToScreen(rotation)
+        val level = view.deviceOrientation(declinationDeg, rotation).toMatrix3() * screen.transpose()
+        return mvpFor(Quaternion.fromMatrix3(level * Matrix3.rotationZ(Math.toRadians(rollDeg)) * screen), rotation)
+    }
+
+    private val rolls = listOf(-179.0, -140.0, -90.0, -35.0, 0.0, 15.0, 60.0, 91.0, 140.0, 180.0)
+
+    @Test
+    fun takingOverFromAnyPhone_keepsTheCentreWhereItWas() {
+        for (rotation in rotations) for (alt in listOf(-84.0, -60.0, -44.0, 10.0, 46.0, 74.9, 75.1, 84.0)) for (roll in rolls) {
+            val point = project(mvp(ManualView.fromFrame(rolled(ManualView(alt, 200.0), roll, rotation)), rotation), enu(alt, 200.0))
+            assertEquals("rotation $rotation alt $alt roll $roll", width / 2.0, point.x, 0.01)
+            assertEquals("rotation $rotation alt $alt roll $roll", height / 2.0, point.y, 0.01)
+        }
+    }
+
+    @Test
+    fun takingOverNearTheZenithOrNadir_leavesTheWholePictureAlmostStill() {
+        for (rotation in rotations) for (alt in listOf(-90.0, -86.0, -76.0, 76.0, 84.9, 85.1, 88.0, 89.9)) for (roll in rolls) {
+            val before = rolled(ManualView(alt, 200.0), roll, rotation)
+            val after = mvp(ManualView.fromFrame(before), rotation)
+            for (direction in listOf(enu(alt, 200.0), enu(if (alt > 0) 74.0 else -74.0, 200.0), enu(if (alt > 0) 76.0 else -76.0, 110.0))) {
+                val from = project(before, direction)
+                val to = project(after, direction)
+                assertEquals("rotation $rotation alt $alt roll $roll", 0.0, kotlin.math.hypot(to.x - from.x, to.y - from.y), 0.12 * height / 2)
+            }
+        }
+    }
+
+    /** How much of "up the screen" is toward the zenith: positive the right way up, negative upside down. */
+    private fun uprightness(mvp: Matrix4) = mvp[1, 2]
+
+    @Test
+    fun takingOverFromAPhoneOnItsSide_putsTheSkyTheRightWayUp() {
+        for (rotation in rotations) for (alt in listOf(46.0, 55.0, 60.0, -46.0, -60.0)) for (roll in listOf(80.0, 95.0, 120.0, -95.0, -120.0)) {
+            val taken = mvp(ManualView.fromFrame(rolled(ManualView(alt, 200.0), roll, rotation)), rotation)
+            assertTrue("rotation $rotation alt $alt roll $roll", uprightness(taken) > 0)
+        }
+    }
+
+    @Test
+    fun takingOverFromAPhoneTippedBackPastTheZenith_leavesThePictureAsItIs() {
+        for (rotation in rotations) for (alt in listOf(100.0, 115.0, 130.0)) {
+            val before = mvp(ManualView(alt, 20.0), rotation)
+            val after = mvp(ManualView.fromFrame(before), rotation)
+            for (direction in listOf(enu(alt, 20.0), enu(alt - 10, 20.0), enu(180 - alt, 205.0))) {
+                assertEquals(project(before, direction).x, project(after, direction).x, 0.01)
+                assertEquals(project(before, direction).y, project(after, direction).y, 0.01)
+            }
+        }
+    }
+
+    @Test
+    fun theSkyFollowsTheFinger_inATiltedView_andPastTheZenith() {
+        for (alt in listOf(62.0, -62.0, 115.0, -115.0)) for (roll in listOf(-80.0, 25.0)) {
+            val view = ManualView(alt, 120.0, rollDeg = roll)
+            val centre = enu(alt, 120.0)
+            val focalPx = SkyViewMath.focalLengthPx(mvp(view), height)
+            for ((dx, dy) in listOf(8.0 to 0.0, 0.0 to 8.0, -6.0 to 5.0)) {
+                val moved = project(mvp(view.dragged(dx, dy, focalPx, height)), centre)
+                assertEquals("alt $alt roll $roll dx", dx, moved.x - width / 2.0, 0.2)
+                assertEquals("alt $alt roll $roll dy", dy, moved.y - height / 2.0, 0.2)
+            }
+        }
+    }
+
+    @Test
+    fun draggingDownFromTheZenith_levelsTheView_andGoingBackDoesNotTiltItAgain() {
+        var view = ManualView(85.0, 120.0, rollDeg = 30.0)
+        var lastRoll = view.rollDeg
+        while (view.altitudeDeg > 40.0) {
+            view = view.dragged(0.0, -10.0, 2000.0, height)
+            assertTrue("fades without a jump", view.rollDeg in 0.0..lastRoll && lastRoll - view.rollDeg < 1.0)
+            lastRoll = view.rollDeg
+        }
+        assertEquals(0.0, view.rollDeg, 0.0)
+        repeat(200) { view = view.dragged(0.0, 10.0, 2000.0, height) }
+        assertEquals(90.0, view.altitudeDeg, 0.0)
+        assertEquals(0.0, view.rollDeg, 0.0)
+    }
 }

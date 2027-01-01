@@ -48,7 +48,8 @@ object SkyHitTest {
      * Finds the star nearest to ([tapX], [tapY]) among those in [vertices] (the layout of
      * [StarVertices]) that lie within reach of the tap. A star's reach is the larger of
      * [MIN_TAP_RADIUS_DP] and the radius of its drawn sprite, so a big bright star can be hit
-     * anywhere on its glow. Stars behind the viewer are ignored, as are stars the "faintest stars"
+     * anywhere on its glow. Stars behind the viewer or off the screen are ignored (a point sprite is not
+     * drawn once its centre is off the screen), as are stars the "faintest stars"
      * [limitingMagnitude] excludes (fainter than it; see [StarVisibility]).
      *
      * @param density pixels per dp
@@ -88,6 +89,7 @@ object SkyHitTest {
                 vertices[base + StarVertices.POSITION_OFFSET + 2].toDouble(),
                 widthPx, heightPx,
             ) ?: continue
+            if (!SkyProjection.isOnScreen(p, widthPx, heightPx)) continue
             val distance = hypot(p.x - tapX, p.y - tapY)
             val spriteRadiusPx = vertices[base + StarVertices.SIZE_OFFSET] * density / 2.0
             if (distance > max(minRadiusPx, spriteRadiusPx)) continue
@@ -134,6 +136,7 @@ object SkyHitTest {
             val p = SkyProjection.project(mvp, body.direction, widthPx, heightPx) ?: continue
             val distance = hypot(p.x - tapX, p.y - tapY)
             val drawn = BodyAppearance.drawn(body, focalPx, density)
+            if (!SkyProjection.isOnScreen(p, widthPx, heightPx, marginPx = drawn.spriteRadiusPx)) continue
             if (distance > max(minRadiusPx, drawn.spriteRadiusPx)) continue
             val onTargetPx = drawn.labelRadiusPx + ON_TARGET_SLACK_DP * density
             hits += BodyHit(i, distance, onTarget = distance <= onTargetPx)
@@ -164,6 +167,7 @@ object SkyHitTest {
             val p = SkyProjection.project(mvp, moon.direction, widthPx, heightPx) ?: continue
             val distance = hypot(p.x - tapX, p.y - tapY)
             val drawn = BodyAppearance.drawn(moon, density)
+            if (!SkyProjection.isOnScreen(p, widthPx, heightPx, marginPx = drawn.spriteRadiusPx)) continue
             if (distance > max(minRadiusPx, drawn.spriteRadiusPx)) continue
             hits += MoonHit(i, distance, onTarget = distance <= drawn.labelRadiusPx + ON_TARGET_SLACK_DP * density)
         }
@@ -227,6 +231,8 @@ object SkyHitTest {
             )
             val insideEllipse = ellipseRadius <= 1.0
             if (!insideEllipse && distance > fingertipPx) continue
+            // A tap inside the ellipse is on the part that is drawn, wherever the centre is.
+            if (!insideEllipse && !SkyProjection.isOnScreen(centre, widthPx, heightPx, marginPx = axes.majorRad * focalPx)) continue
             val effective = if (insideEllipse) min(distance, ellipseRadius * fingertipPx) else distance
             hits += DeepSkyHit(i, effective, onTarget = insideEllipse)
         }

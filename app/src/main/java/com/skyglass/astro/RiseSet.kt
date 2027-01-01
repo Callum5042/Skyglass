@@ -96,8 +96,9 @@ object RiseSet {
         var set: Double? = null
 
         val startAbove = f(startJd)
-        var olderJd = Double.NaN
-        var older = Double.NaN
+        // From one step before the start, so that a turning point just after it is seen as one.
+        var olderJd = startJd - STEP_DAYS
+        var older = f(olderJd)
         var previousJd = startJd
         var previous = startAbove
         while (previousJd < endJd && (rise == null || set == null)) {
@@ -107,18 +108,21 @@ object RiseSet {
                 if (rise == null) rise = bisect(previousJd, jd, ::f)
             } else if (previous >= 0 && value < 0) {
                 if (set == null) set = bisect(previousJd, jd, ::f)
-            } else if (!older.isNaN()) {
+            } else {
                 // `older`, `previous` and `value` are on the same side of zero; is `previous` a turning point close to it?
                 val peaksBelow = previous < 0 && previous > -GRAZE_MARGIN_DEG && previous > older && previous >= value
                 val dipsAbove = previous >= 0 && previous < GRAZE_MARGIN_DEG && previous < older && previous <= value
                 if (peaksBelow || dipsAbove) {
                     val turnJd = extremum(olderJd, jd, maximum = peaksBelow, ::f)
                     val turn = f(turnJd)
-                    if (peaksBelow && turn >= 0) {
-                        if (rise == null) rise = bisect(olderJd, turnJd, ::f)
+                    val fromJd = maxOf(olderJd, startJd)
+                    if (turnJd <= fromJd) {
+                        // Both crossings were before the start.
+                    } else if (peaksBelow && turn >= 0) {
+                        if (rise == null) rise = bisect(fromJd, turnJd, ::f)
                         if (set == null) set = bisect(turnJd, jd, ::f)
                     } else if (dipsAbove && turn < 0) {
-                        if (set == null) set = bisect(olderJd, turnJd, ::f)
+                        if (set == null) set = bisect(fromJd, turnJd, ::f)
                         if (rise == null) rise = bisect(turnJd, jd, ::f)
                     }
                 }

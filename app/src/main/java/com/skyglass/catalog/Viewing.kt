@@ -2,6 +2,8 @@ package com.skyglass.catalog
 
 import com.skyglass.astro.RiseSet
 import com.skyglass.astro.SkyBody
+import com.skyglass.astro.SkyPlacement
+import com.skyglass.astro.SolarSystem
 import com.skyglass.math.Vector3
 import kotlin.math.acos
 import kotlin.math.log10
@@ -47,7 +49,17 @@ sealed interface Viewing {
 }
 
 /** Where the Sun is: its [direction] (equatorial of date) and its geometric altitude. */
-data class SunInSky(val direction: Vector3, val altitudeDeg: Double)
+data class SunInSky(val direction: Vector3, val altitudeDeg: Double) {
+    companion object {
+        fun at(julianDateUtc: Double, latitudeDeg: Double, longitudeDeg: Double): SunInSky {
+            val direction = SolarSystem.position(SkyBody.SUN, julianDateUtc, latitudeDeg, longitudeDeg).direction
+            return SunInSky(direction, SkyPlacement.of(direction, julianDateUtc, latitudeDeg, longitudeDeg).altitudeDeg)
+        }
+
+        /** For an observer whose place is unknown: the Sun's direction does not depend on it, and it may be up. */
+        fun assumedUp(julianDateUtc: Double): SunInSky = at(julianDateUtc, 0.0, 0.0).copy(altitudeDeg = 90.0)
+    }
+}
 
 /**
  * The least instrument that shows each kind of object under a sky whose naked-eye limiting magnitude
@@ -90,11 +102,11 @@ object ViewingGuide {
 
     /**
      * [viewing], or a warning in its place if the object at [direction] is too near the [sun] to look
-     * for safely. Every sign shown for a real object must go through this. [sun] is null until the
-     * observer's location is known.
+     * for safely. Every sign shown for a real object must go through this, also before the observer's
+     * location is known ([SunInSky.assumedUp]).
      */
-    fun besideSun(viewing: Viewing, direction: Vector3, sun: SunInSky?): Viewing {
-        if (sun == null || viewing == Viewing.SunDanger) return viewing
+    fun besideSun(viewing: Viewing, direction: Vector3, sun: SunInSky): Viewing {
+        if (viewing == Viewing.SunDanger) return viewing
         val separationDeg = Math.toDegrees(acos((direction dot sun.direction).coerceIn(-1.0, 1.0)))
         val limitDeg = if (sun.altitudeDeg > RiseSet.SUN_HORIZON_DEG) DAYLIGHT_SUN_DEG else SUN_GLARE_DEG
         return if (separationDeg < limitDeg) Viewing.NearSun else viewing

@@ -162,4 +162,22 @@ class ConstellationHitTestTest {
     fun noConstellationsMeansNoHit() {
         assertNull(nearest(ConstellationSky(FloatArray(0), emptyList(), emptyList()), 540.0, 1080.0))
     }
+
+    @Test
+    fun aLineOffTheScreenIsNotHit_howeverNearTheEdgeTheTap() {
+        // A vertical line; the right edge is where x / −z = tan(30°) / 2 = 0.2887.
+        fun upright(x: Double) = sky(Triple("Aaa", Vector3(x, -0.2, -1.0), Vector3(x, 0.2, -1.0)))
+        assertNotNull(nearest(upright(0.285), 1078.0, 1080.0))
+        assertNull(nearest(upright(0.292), 1078.0, 1080.0))
+    }
+
+    @Test
+    fun aLineLeavingTheScreenIsHitOnlyByItsPartOnIt() {
+        // Out through the right edge at 45°, so beyond it the line is nearer to a tap further up the edge.
+        val out = Vector3(0.2887, 0.0, -1.0)
+        val leaving = sky(Triple("Aaa", Vector3(0.1887, -0.1, -1.0), Vector3(0.3887, 0.1, -1.0)))
+        val exit = screenOf(out)
+        val hit = checkNotNull(nearest(leaving, 1080.0, exit.y - 40))
+        assertEquals("to the exit point, not square to the line (28 px)", 40.0, hit.distancePx, 0.5)
+    }
 }

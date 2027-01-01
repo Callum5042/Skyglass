@@ -36,9 +36,10 @@ SharedPreferences `display_settings`, written at once (the slider when the drag 
 ## Orientation
 
 - TYPE_ROTATION_VECTOR alone made the sky jump while the phone was swung around. During exactly that motion the magnetometer recalibrates, and its heading was measured wandering up to ~50° and settling 35° off. So where the phone has a gyroscope, `HeadingFusion` publishes TYPE_GAME_ROTATION_VECTOR turned about the vertical by a yaw offset to the rotation vector. That offset follows a 2 s low-pass that wraps at 180°. The result: motion comes from the gyroscope with no lag, north comes from the magnetometer, and heading jumps become glides. Game drift (~0.02°/s measured) is well within what the filter tracks.
-- Each rotation-vector reading is paired with the game orientation slerped to its own timestamp; nearest-reading pairing wobbled by ~1° while panning. The first pairing snaps the offset, and until then the plain rotation vector is published.
-- With no gyroscope, the rotation vector is used alone and still jumps. The fusion is reset on every `start()`, because the game frame's heading may restart. The compass-accuracy warning comes from the rotation vector only.
-- The fusion stops jumps but cannot fix a wrong north: if the magnetometer settles wrong (near metal), north is wrong. A steel doorframe was seen turning north by ~60° while the rotation vector still reported high accuracy, which reflects only the sensor's calibration.
+- Each rotation-vector reading is paired with the game orientation slerped to its own timestamp; nearest-reading pairing wobbled by ~1° while panning. Readings newer than the latest game reading queue, because Android promises no delivery order and a single slot could be overwritten before every game reading, freezing the heading. The first pairing snaps the offset, and until then the plain rotation vector is published.
+- With no gyroscope, Android usually offers only TYPE_GEOMAGNETIC_ROTATION_VECTOR, so that is the fallback; it is used alone, is noisier and still jumps. The fusion is reset on every `start()`, because the game frame's heading may restart.
+- The compass-accuracy warning comes from the magnetometer. Android reports the rotation vector's accuracy as high whatever the calibration (`android_hardware_SensorManager.cpp`).
+- The fusion stops jumps but cannot fix a wrong north: if the magnetometer settles wrong (near metal), north is wrong. A steel doorframe was seen turning north by ~60° with no accuracy warning, and the magnetometer's accuracy is no cure: it reflects only the sensor's calibration.
 - So `MagneticInterference` compares the raw magnetometer with the World Magnetic Model's field at the observer (`ExpectedMagneticField`): strength off by over 25% or dip by over 8° (1 s low-pass, clearing at 15% and 5°) shows a status warning. Dip needs only the tilt, which comes from gravity, so a wrong heading does not hide it. A stray field that is horizontal and square to north changes neither much; at Britain's 66° dip it is caught only from about 45° of error.
 
 ## Looking around by hand
@@ -49,6 +50,7 @@ SharedPreferences `display_settings`, written at once (the slider when the drag 
 - Taking over from a phone looking steeply up or down (such as flat on a table) uses the top of the screen for the azimuth, because the centre's is arbitrary there.
 - Choosing a search or Tonight result turns the view to it, since moving the phone would do nothing. The compass warnings are hidden for the same reason.
 - Not in the camera view, where the sky has to stay on the image: drags are ignored there, and switching to it goes back to following the phone.
+- A phone with no orientation sensor at all is always in this mode, starting south, with no "Follow phone" and no camera view.
 
 ## Faintest stars
 
@@ -134,7 +136,7 @@ SharedPreferences `display_settings`, written at once (the slider when the drag 
 - The index (`SkySearchIndex`, built once with the catalogue) covers:
   - the bodies
   - constellation *labels* (so "Serpens Caput" and "Serpens Cauda")
-  - the naked-eye stars the sky draws, by name, Bayer, Flamsteed or HR number
+  - the naked-eye stars the sky draws, by name, Bayer, Flamsteed (also for stars shown by their Bayer letter) or HR number
   - deep-sky objects by M, NGC, IC, C, Mel or Cr number, common name or alias
 
   `normalize` lower-cases, strips accents and spells Greek letters out. Ranking is by match tier, then bodies > constellations > stars > deep-sky (so "alpha pers" finds the star before the cluster), then brightness. It is a linear scan per keystroke on the main thread, which is fast enough. Body names are localised when the index is built, so a language change mid-process isn't picked up.
@@ -229,7 +231,8 @@ SharedPreferences `display_settings`, written at once (the slider when the drag 
 
 ## Viewing signs
 
-- **What:** each details card shows the four instruments (eye, 10×50 binoculars, a 90 mm and a 200 mm telescope). They are lit from the least one that shows the object upward, the one that shows more in blue, with a sentence about it in the details ("A small telescope shows its rings"). The Sun gets a solar-filter warning instead. Tonight rows show the least instrument's glyph. Glyphs are drawn on a `Canvas`, as in the top bar.
+- **What:** each details card shows the four instruments (eye, 10×50 binoculars, a 90 mm and a 200 mm telescope). They are lit from the least one that shows the object upward, the one that shows more in blue, with a sentence about it in the details ("A small telescope shows its rings"). The Sun gets a solar-filter warning instead, and anything near it a warning of its own (below). Tonight rows show the least instrument's glyph. Glyphs are drawn on a `Canvas`, as in the top bar.
+- **Near the Sun** (`ViewingGuide.besideSun`): within 30° of the Sun while any of it is up, or 10° at any time, the signs and the closer look give way to "Too close to the Sun to look for safely", because sweeping for the object could put the Sun in the eyepiece. 30° is a cautious choice, not a published limit. The 30° does not apply after sunset, or Mercury (never more than 28° out) would never get a sign.
 - **The sky they are for** (`ViewingGuide.limitingMagnitude`): the faintest-stars slider if the user has moved it off "all", since it is their own judgement. Otherwise the light-pollution map's limit, else 6.5. Altitude, haze, the Moon and filters are ignored.
 - **Reach:** a star shows in an instrument if it is no fainter than NELM + 5 log₁₀(D / 7 mm) − 1. The −1 covers glass, real eyes and hand-held binoculars, giving +3.3, +4.5 and +6.3.
 - **Diffuse objects** must be 0.5 mag brighter than a star to be seen, and lose 0.5 mag per mag/arcmin² of surface brightness beyond 13 (`DeepSkyAppearance.surfaceBrightness`), so M33 and M101 need a darker sky than their magnitudes suggest. Calibrated against Bortle's class descriptions (M33 in classes 2 and 4, the bright globulars in 3, M31 and M44 in 7–8).

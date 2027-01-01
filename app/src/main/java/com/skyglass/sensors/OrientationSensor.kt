@@ -16,11 +16,13 @@ import java.util.concurrent.atomic.AtomicReference
  * Publishes the latest device orientation. It is read by the GL thread each frame, so it lives in
  * an [AtomicReference] instead of a Flow; smoothing is done by the renderer with [OrientationFilter].
  *
- * The sky needs an absolute heading, so TYPE_ROTATION_VECTOR (which includes the magnetometer) is
- * required. On its own its heading jumps whenever the magnetometer recalibrates or is disturbed,
- * which happens exactly when the phone is swung around the sky, so where the phone also has
- * TYPE_GAME_ROTATION_VECTOR (a gyroscope) the two are combined by [HeadingFusion]: the gyroscope
- * moves the sky and the magnetometer only steers north, slowly.
+ * The sky needs an absolute heading, so this uses TYPE_ROTATION_VECTOR (which includes the
+ * magnetometer), or on a phone with no gyroscope, where Android does not offer that one,
+ * TYPE_GEOMAGNETIC_ROTATION_VECTOR: the same reading, but noisier. On its own its heading jumps
+ * whenever the magnetometer recalibrates or is disturbed, which happens exactly when the phone is
+ * swung around the sky, so where the phone also has TYPE_GAME_ROTATION_VECTOR (a gyroscope) the two
+ * are combined by [HeadingFusion]: the gyroscope moves the sky and the magnetometer only steers
+ * north, slowly.
  *
  * Neither can tell when nearby metal has turned north, so the raw magnetometer is also checked
  * against the field expected here by [MagneticInterference].
@@ -32,6 +34,7 @@ class OrientationSensor(context: Context) : SensorEventListener {
 
     private val sensorManager = context.getSystemService(SensorManager::class.java)
     private val sensor: Sensor? = sensorManager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
+        ?: sensorManager.getDefaultSensor(Sensor.TYPE_GEOMAGNETIC_ROTATION_VECTOR)
     private val gameSensor: Sensor? = sensorManager.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR)
     private val magnetometer: Sensor? = sensorManager.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD)
 
@@ -40,9 +43,13 @@ class OrientationSensor(context: Context) : SensorEventListener {
 
     private val latest = AtomicReference<Quaternion?>(null)
 
-    private val _accuracy = MutableStateFlow(SensorManager.SENSOR_STATUS_UNRELIABLE)
+    private val _accuracy = MutableStateFlow(SensorManager.SENSOR_STATUS_ACCURACY_HIGH)
 
-    /** One of the `SensorManager.SENSOR_STATUS_*` values; low means the compass needs calibrating. */
+    /**
+     * The magnetometer's accuracy, one of the `SensorManager.SENSOR_STATUS_*` values; low means the
+     * compass needs calibrating. High until it has said otherwise. Not the rotation vector's accuracy:
+     * Android reports that as high whatever the calibration.
+     */
     val accuracy: StateFlow<Int> = _accuracy.asStateFlow()
 
     private val _magneticInterference = MutableStateFlow(false)
@@ -79,14 +86,14 @@ class OrientationSensor(context: Context) : SensorEventListener {
     override fun onSensorChanged(event: SensorEvent) {
         // event.values is reused by the framework, so copy it out immediately.
         when (event.sensor.type) {
-            Sensor.TYPE_ROTATION_VECTOR -> {
+            Sensor.TYPE_ROTATION_VECTOR, Sensor.TYPE_GEOMAGNETIC_ROTATION_VECTOR -> {
                 val q = Quaternion.fromRotationVector(event.values)
-                _accuracy.value = event.accuracy
                 if (gameSensor == null) latest.set(q) else fusion.onRotationVector(q, event.timestamp)?.let(latest::set)
             }
             Sensor.TYPE_GAME_ROTATION_VECTOR ->
                 fusion.onGameRotation(Quaternion.fromRotationVector(event.values), event.timestamp)?.let(latest::set)
             Sensor.TYPE_MAGNETIC_FIELD -> {
+                _accuracy.value = event.accuracy
                 // The world's up in the device frame: the last row of device → ENU. Its tilt comes
                 // from gravity, so a disturbed heading does not affect it.
                 val r = latest.get()?.toMatrix3() ?: return
@@ -97,7 +104,6 @@ class OrientationSensor(context: Context) : SensorEventListener {
     }
 
     override fun onAccuracyChanged(sensor: Sensor, accuracy: Int) {
-        // Only the magnetometer's calibration is worth telling the user about.
-        if (sensor.type == Sensor.TYPE_ROTATION_VECTOR) _accuracy.value = accuracy
+        if (sensor.type == Sensor.TYPE_MAGNETIC_FIELD) _accuracy.value = accuracy
     }
 }

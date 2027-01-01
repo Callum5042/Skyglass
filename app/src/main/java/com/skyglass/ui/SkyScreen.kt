@@ -71,8 +71,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.skyglass.R
+import com.skyglass.astro.SkyBody
+import com.skyglass.astro.SkyPlacement
 import com.skyglass.catalog.Bortle
 import com.skyglass.catalog.StarVisibility
+import com.skyglass.catalog.SunInSky
 import com.skyglass.catalog.ViewingGuide
 import com.skyglass.render.NavInsets
 import com.skyglass.render.SkyRenderer
@@ -117,6 +120,7 @@ fun SkyScreen(viewModel: SkyViewModel = viewModel()) {
     val selectedMoon = state.selectedMoon?.let { id -> state.moons.firstOrNull { it.moon == id } }
     // The naked-eye limit the viewing signs are worked out for: the slider if set, else the light-pollution map.
     val viewingLimit = ViewingGuide.limitingMagnitude(state.limitingMagnitude, state.skyBrightness)
+    val sun = remember(state.bodies, state.observer, state.julianDate) { state.sunInSky() }
 
     var locationRequestDenied by rememberSaveable { mutableStateOf(false) }
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -280,7 +284,7 @@ fun SkyScreen(viewModel: SkyViewModel = viewModel()) {
                     StarInfoCard(
                         selected = selected,
                         fact = state.objectFacts.forStar(selected.description.hr),
-                        viewing = ViewingGuide.forStar(selected.description.vmag, viewingLimit),
+                        viewing = ViewingGuide.besideSun(ViewingGuide.forStar(selected.description.vmag, viewingLimit), selected.direction, sun),
                         observer = state.observer,
                         julianDate = state.julianDate,
                         riseSet = state.riseSet,
@@ -300,7 +304,7 @@ fun SkyScreen(viewModel: SkyViewModel = viewModel()) {
                         selected = selected,
                         image = state.objectImages.forDeepSky(selected.obj.id),
                         fact = state.objectFacts.forDeepSky(selected.obj.id),
-                        viewing = ViewingGuide.forDeepSky(selected.obj, viewingLimit),
+                        viewing = ViewingGuide.besideSun(ViewingGuide.forDeepSky(selected.obj, viewingLimit), selected.direction, sun),
                         observer = state.observer,
                         julianDate = state.julianDate,
                         riseSet = state.riseSet,
@@ -337,7 +341,7 @@ fun SkyScreen(viewModel: SkyViewModel = viewModel()) {
                         image = state.objectImages.forBody(body.body),
                         moons = state.objectImages.moonsOf(body.body),
                         fact = state.objectFacts.forBody(body.body),
-                        viewing = ViewingGuide.forBody(body.body, body.vmag, viewingLimit),
+                        viewing = ViewingGuide.besideSun(ViewingGuide.forBody(body.body, body.vmag, viewingLimit), body.direction, sun),
                         observer = state.observer,
                         julianDate = state.julianDate,
                         riseSet = state.riseSet,
@@ -357,7 +361,7 @@ fun SkyScreen(viewModel: SkyViewModel = viewModel()) {
                         position = moon,
                         planet = state.bodies.firstOrNull { it.body == moon.moon.planet },
                         image = state.objectImages.forMoon(moon.moon),
-                        viewing = ViewingGuide.forPlanetMoon(moon.vmag, viewingLimit),
+                        viewing = ViewingGuide.besideSun(ViewingGuide.forPlanetMoon(moon.vmag, viewingLimit), moon.direction, sun),
                         observer = state.observer,
                         julianDate = state.julianDate,
                         riseSet = state.riseSet,
@@ -420,12 +424,13 @@ fun SkyScreen(viewModel: SkyViewModel = viewModel()) {
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     val zoomed = SkyZoom.isZoomed(state.zoom)
-                    if (zoomed || state.manualView) {
+                    val canFollowPhone = state.manualView && state.hasRotationSensor
+                    if (zoomed || canFollowPhone) {
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            if (state.manualView) FollowPhoneChip(onClick = viewModel::followPhone)
+                            if (canFollowPhone) FollowPhoneChip(onClick = viewModel::followPhone)
                             if (zoomed) ZoomChip(zoom = state.zoom, onReset = viewModel::resetZoom)
                         }
                     }
@@ -515,6 +520,8 @@ fun SkyScreen(viewModel: SkyViewModel = viewModel()) {
                         viewModel.clearCameraProblem()
                         when {
                             !wantCamera -> viewModel.setViewMode(ViewMode.ENHANCED)
+                            // The sky could not be lined up with the image.
+                            !state.hasRotationSensor -> viewModel.onCameraProblem(CameraProblem.NO_ROTATION_SENSOR)
                             hasCameraPermission -> viewModel.setViewMode(ViewMode.CAMERA)
                             else -> {
                                 rationaleBeforeRequest = context.findActivity()?.shouldShowRequestPermissionRationale(CAMERA_PERMISSION) ?: false
@@ -531,6 +538,14 @@ fun SkyScreen(viewModel: SkyViewModel = viewModel()) {
             }
         }
     }
+}
+
+/** Where the Sun is as of the last body update; null until the observer's location is known. */
+private fun SkyUiState.sunInSky(): SunInSky? {
+    val direction = bodies.firstOrNull { it.body == SkyBody.SUN }?.direction ?: return null
+    val place = observer ?: return null
+    val jd = julianDate ?: return null
+    return SunInSky(direction, SkyPlacement.of(direction, jd, place.latitudeDeg, place.longitudeDeg).altitudeDeg)
 }
 
 @Composable
@@ -578,11 +593,11 @@ private fun StatusOverlay(
     modifier: Modifier = Modifier,
 ) {
     val message = when {
-        !state.hasRotationSensor -> stringResource(R.string.status_no_rotation_sensor)
         !hasLocationPermission -> stringResource(R.string.status_location_permission)
         state.starCount == null -> stringResource(R.string.status_loading_stars)
         state.observer == null && !state.locationEnabled -> stringResource(R.string.status_location_disabled)
         state.observer == null -> stringResource(R.string.status_waiting_for_location)
+        !state.hasRotationSensor -> stringResource(R.string.status_no_rotation_sensor)
         // The compass has no say in a view moved by hand.
         state.manualView -> null
         state.compassAccuracy <= SensorManager.SENSOR_STATUS_ACCURACY_LOW -> stringResource(R.string.status_calibrate_compass)
@@ -595,6 +610,7 @@ private fun StatusOverlay(
         CameraProblem.PERMISSION_BLOCKED -> stringResource(R.string.status_camera_permission_blocked)
         CameraProblem.UNAVAILABLE -> stringResource(R.string.status_camera_unavailable)
         CameraProblem.UNSUPPORTED -> stringResource(R.string.status_camera_unsupported)
+        CameraProblem.NO_ROTATION_SENSOR -> stringResource(R.string.status_camera_no_rotation_sensor)
         null -> null
     }
 
@@ -619,7 +635,7 @@ private fun StatusOverlay(
                 textAlign = TextAlign.Center,
             )
         }
-        if (state.hasRotationSensor && !hasLocationPermission) {
+        if (!hasLocationPermission) {
             OutlinedButton(onClick = onRequestPermission) {
                 Text(stringResource(R.string.action_grant_location), color = StatusTextColor)
             }

@@ -21,8 +21,10 @@ import kotlin.math.exp
  *
  * The two sensors deliver separately, so each rotation-vector reading is paired with the game
  * orientation interpolated to its own timestamp; pairing it with the nearest game reading would
- * make the offset wobble while panning (at 90°/s a 10 ms skew is 0.9°). A reading newer than the
- * latest game reading waits for the next one.
+ * make the offset wobble while panning (at 90°/s a 10 ms skew is 0.9°). Readings newer than the
+ * latest game reading queue for the next one. They must queue, not replace each other: where each
+ * rotation vector arrives just before the game reading it is slightly newer than, a single slot would
+ * be overwritten every time and the heading never corrected.
  *
  * Pure: the timestamps are `SensorEvent.timestamp` values (nanoseconds, one clock for all sensors).
  * Not thread-safe; feed it from the thread the sensor callbacks arrive on.
@@ -35,7 +37,7 @@ class HeadingFusion(private val timeConstantSeconds: Double = DEFAULT_TIME_CONST
 
     private var previousGame: Sample? = null
     private var latestGame: Sample? = null
-    private var pendingRotationVector: Sample? = null
+    private val pendingRotationVectors = ArrayDeque<Sample>()
     private var latestRotationVector: Quaternion? = null
 
     private var yawOffsetRad: Double? = null
@@ -51,11 +53,8 @@ class HeadingFusion(private val timeConstantSeconds: Double = DEFAULT_TIME_CONST
     fun onGameRotation(q: Quaternion, timestampNanos: Long): Quaternion? {
         previousGame = latestGame
         latestGame = Sample(q, timestampNanos)
-        pendingRotationVector?.let { pending ->
-            if (pending.timestampNanos <= timestampNanos) {
-                pendingRotationVector = null
-                measureOffset(pending)
-            }
+        while (pendingRotationVectors.isNotEmpty() && pendingRotationVectors.first().timestampNanos <= timestampNanos) {
+            measureOffset(pendingRotationVectors.removeFirst())
         }
         return output()
     }
@@ -68,10 +67,15 @@ class HeadingFusion(private val timeConstantSeconds: Double = DEFAULT_TIME_CONST
         latestRotationVector = q
         val sample = Sample(q, timestampNanos)
         val latest = latestGame
-        if (latest == null || timestampNanos > latest.timestampNanos) {
-            pendingRotationVector = sample
-        } else {
-            measureOffset(sample)
+        when {
+            // With no game reading yet there is nothing to interpolate from, so only the newest will pair well.
+            latest == null -> {
+                pendingRotationVectors.clear()
+                pendingRotationVectors.addLast(sample)
+            }
+            timestampNanos <= latest.timestampNanos -> measureOffset(sample)
+            // When full, the new one is dropped: dropping the oldest could starve a game sensor that lags this far.
+            pendingRotationVectors.size < MAX_PENDING -> pendingRotationVectors.addLast(sample)
         }
         return output()
     }
@@ -79,7 +83,7 @@ class HeadingFusion(private val timeConstantSeconds: Double = DEFAULT_TIME_CONST
     fun reset() {
         previousGame = null
         latestGame = null
-        pendingRotationVector = null
+        pendingRotationVectors.clear()
         latestRotationVector = null
         yawOffsetRad = null
         lastOffsetNanos = 0L
@@ -124,6 +128,9 @@ class HeadingFusion(private val timeConstantSeconds: Double = DEFAULT_TIME_CONST
          * and a deliberate recalibration are followed within seconds. Not tuned on a device.
          */
         const val DEFAULT_TIME_CONSTANT_SECONDS = 2.0
+
+        /** Over half a second of readings at SENSOR_DELAY_GAME, far more than one sensor trails the other. */
+        private const val MAX_PENDING = 32
 
         /**
          * The heading by which the game world frame must be turned about up to match magnetic ENU,

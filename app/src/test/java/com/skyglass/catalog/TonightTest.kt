@@ -5,12 +5,12 @@ import com.skyglass.astro.SkyBody
 import com.skyglass.astro.SkyPlacement
 import com.skyglass.astro.SolarSystem
 import com.skyglass.epochMillis
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 class TonightTest {
 
@@ -134,5 +134,12 @@ class TonightTest {
         val times = plan.moon.riseSet
         for (event in listOfNotNull(times.riseJd, times.setJd)) assertTrue(event > plan.atJd)
         assertEquals(SkyBody.MOON, plan.moon.position.body)
+    }
+
+    @Test
+    fun plan_knowsWhereTheSunIs_evenInThePolarDay() {
+        assertTrue(plan("2026-10-12T12:00:00Z", 51.5, -0.1).sun.altitudeDeg <= Tonight.DARK_SUN_ALTITUDE_DEG + 0.1)
+        // Svalbard at midsummer: at its lowest the Sun is 90° − latitude − declination below the pole, 78.2 + 23.4 − 90.
+        assertEquals(11.6, plan("2026-06-21T12:00:00Z", 78.2, 15.6).sun.altitudeDeg, 0.1)
     }
 }

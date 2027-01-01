@@ -49,13 +49,13 @@ private val DangerColor = Color(0xFFFFB74D)
 /**
  * The viewing signs on a details card: the four instruments, lit from the least one that shows the
  * object (from the observer's sky) upward, the one that shows more in blue, and the least one's name.
- * For the Sun, a warning instead.
+ * For the Sun, and anything too near it, a warning instead.
  */
 @Composable
 fun ViewingSignRow(viewing: Viewing, modifier: Modifier = Modifier) {
     when (viewing) {
-        Viewing.SunDanger -> {
-            val warning = stringResource(R.string.viewing_sun_danger)
+        Viewing.SunDanger, Viewing.NearSun -> {
+            val warning = stringResource(if (viewing == Viewing.NearSun) R.string.viewing_near_sun else R.string.viewing_sun_danger)
             Row(
                 modifier = modifier.padding(vertical = 2.dp).clearAndSetSemantics { contentDescription = warning },
                 verticalAlignment = Alignment.CenterVertically,
@@ -122,8 +122,8 @@ fun CloserLookText(viewing: Viewing) {
 @Composable
 fun ViewingGlyph(viewing: Viewing, modifier: Modifier = Modifier) {
     when (viewing) {
-        Viewing.SunDanger -> {
-            val description = stringResource(R.string.viewing_sun_danger)
+        Viewing.SunDanger, Viewing.NearSun -> {
+            val description = stringResource(if (viewing == Viewing.NearSun) R.string.viewing_near_sun else R.string.viewing_sun_danger)
             Canvas(modifier.size(ListGlyphSize).semantics { contentDescription = description }) { drawWarning(DangerColor) }
         }
         is Viewing.Needs -> {

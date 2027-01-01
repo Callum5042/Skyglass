@@ -1,6 +1,13 @@
 package com.skyglass.catalog
 
+import com.skyglass.astro.AstroTime
 import com.skyglass.astro.SkyBody
+import com.skyglass.astro.SkyPlacement
+import com.skyglass.astro.SolarSystem
+import com.skyglass.epochMillis
+import com.skyglass.math.Vector3
+import kotlin.math.cos
+import kotlin.math.sin
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
@@ -174,5 +181,44 @@ class ViewingTest {
         assertEquals(3.27, Instrument.BINOCULARS.gain, 0.01)
         assertEquals(4.55, Instrument.SMALL_TELESCOPE.gain, 0.01)
         assertEquals(6.28, Instrument.LARGE_TELESCOPE.gain, 0.01)
+    }
+
+    private val jupiter = ViewingGuide.forBody(SkyBody.JUPITER, -1.7, 6.5)
+
+    /** A direction [deg] from the Sun, which is along +X. */
+    private fun fromSun(deg: Double) = Vector3(cos(Math.toRadians(deg)), sin(Math.toRadians(deg)), 0.0)
+
+    private fun sunAt(altitudeDeg: Double) = SunInSky(Vector3(1.0, 0.0, 0.0), altitudeDeg)
+
+    @Test
+    fun nearTheSun_theSignsGiveWayToAWarning() {
+        assertEquals(Viewing.NearSun, ViewingGuide.besideSun(jupiter, fromSun(1.0), sunAt(40.0)))
+        assertEquals(Viewing.NearSun, ViewingGuide.besideSun(jupiter, fromSun(29.0), sunAt(40.0)))
+        assertEquals(jupiter, ViewingGuide.besideSun(jupiter, fromSun(31.0), sunAt(40.0)))
+        // The Sun's centre is below the horizon but its upper limb still shows.
+        assertEquals(Viewing.NearSun, ViewingGuide.besideSun(jupiter, fromSun(20.0), sunAt(-0.5)))
+    }
+
+    @Test
+    fun afterSunset_onlyTheSunsGlareCounts() {
+        assertEquals(jupiter, ViewingGuide.besideSun(jupiter, fromSun(18.0), sunAt(-5.0))) // where Mercury is at its best
+        assertEquals(Viewing.NearSun, ViewingGuide.besideSun(jupiter, fromSun(9.0), sunAt(-5.0)))
+    }
+
+    @Test
+    fun theSunKeepsItsOwnWarning_andAnUnknownSunChangesNothing() {
+        assertEquals(Viewing.SunDanger, ViewingGuide.besideSun(Viewing.SunDanger, fromSun(0.0), sunAt(40.0)))
+        assertEquals(jupiter, ViewingGuide.besideSun(jupiter, fromSun(1.0), null))
+    }
+
+    @Test
+    fun jupiterAtConjunction_isNearTheSun() {
+        // Jupiter's conjunction with the Sun of 31 August 2027, at midday in London.
+        val jd = AstroTime.julianDate(epochMillis("2027-08-31T12:00:00Z"))
+        val bodies = SolarSystem.positions(jd, 51.5, -0.1)
+        val sunDirection = bodies.first { it.body == SkyBody.SUN }.direction
+        val sun = SunInSky(sunDirection, SkyPlacement.of(sunDirection, jd, 51.5, -0.1).altitudeDeg)
+        val position = bodies.first { it.body == SkyBody.JUPITER }
+        assertEquals(Viewing.NearSun, ViewingGuide.besideSun(ViewingGuide.forBody(position.body, position.vmag, 6.5), position.direction, sun))
     }
 }

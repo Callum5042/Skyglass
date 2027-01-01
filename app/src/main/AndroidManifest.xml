@@ -19,6 +19,10 @@
     <uses-feature
         android:name="android.hardware.location.gps"
         android:required="false" />
+    <!-- The CAMERA permission implies a required rear camera unless this says otherwise; camera.any does not cover it. -->
+    <uses-feature
+        android:name="android.hardware.camera"
+        android:required="false" />
     <uses-feature
         android:name="android.hardware.camera.any"
         android:required="false" />

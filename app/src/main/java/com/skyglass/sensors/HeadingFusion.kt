@@ -20,7 +20,7 @@ import kotlin.math.exp
  * the sky snapping round. Tilt comes from the game rotation vector alone.
  *
  * The two sensors deliver separately, so each rotation-vector reading is paired with the game
- * orientation interpolated to its own timestamp; pairing it with the nearest game reading would
+ * orientation interpolated to its own timestamp, from a short history in case it arrives late; pairing it with the nearest game reading would
  * make the offset wobble while panning (at 90°/s a 10 ms skew is 0.9°). Readings newer than the
  * latest game reading queue for the next one. They must queue, not replace each other: where each
  * rotation vector arrives just before the game reading it is slightly newer than, a single slot would
@@ -35,8 +35,8 @@ class HeadingFusion(private val timeConstantSeconds: Double = DEFAULT_TIME_CONST
 
     private class Sample(val q: Quaternion, val timestampNanos: Long)
 
-    private var previousGame: Sample? = null
-    private var latestGame: Sample? = null
+    /** The latest game readings, oldest first. */
+    private val games = ArrayDeque<Sample>()
     private val pendingRotationVectors = ArrayDeque<Sample>()
     private var latestRotationVector: Quaternion? = null
 
@@ -51,8 +51,8 @@ class HeadingFusion(private val timeConstantSeconds: Double = DEFAULT_TIME_CONST
      * magnetic-ENU rotation now known, or null if there is none yet.
      */
     fun onGameRotation(q: Quaternion, timestampNanos: Long): Quaternion? {
-        previousGame = latestGame
-        latestGame = Sample(q, timestampNanos)
+        if (games.size == MAX_GAMES) games.removeFirst()
+        games.addLast(Sample(q, timestampNanos))
         while (pendingRotationVectors.isNotEmpty() && pendingRotationVectors.first().timestampNanos <= timestampNanos) {
             measureOffset(pendingRotationVectors.removeFirst())
         }
@@ -66,7 +66,7 @@ class HeadingFusion(private val timeConstantSeconds: Double = DEFAULT_TIME_CONST
     fun onRotationVector(q: Quaternion, timestampNanos: Long): Quaternion? {
         latestRotationVector = q
         val sample = Sample(q, timestampNanos)
-        val latest = latestGame
+        val latest = games.lastOrNull()
         when {
             // With no game reading yet there is nothing to interpolate from, so only the newest will pair well.
             latest == null -> {
@@ -81,8 +81,7 @@ class HeadingFusion(private val timeConstantSeconds: Double = DEFAULT_TIME_CONST
     }
 
     fun reset() {
-        previousGame = null
-        latestGame = null
+        games.clear()
         pendingRotationVectors.clear()
         latestRotationVector = null
         yawOffsetRad = null
@@ -91,7 +90,7 @@ class HeadingFusion(private val timeConstantSeconds: Double = DEFAULT_TIME_CONST
 
     private fun output(): Quaternion? {
         val offset = yawOffsetRad
-        val game = latestGame
+        val game = games.lastOrNull()
         // Until the two have been paired, the rotation vector on its own is the best there is.
         if (offset == null || game == null) return latestRotationVector
         return Quaternion.fromMatrix3(Matrix3.rotationZ(offset) * game.q.toMatrix3())
@@ -111,14 +110,15 @@ class HeadingFusion(private val timeConstantSeconds: Double = DEFAULT_TIME_CONST
         lastOffsetNanos = rotationVector.timestampNanos
     }
 
-    /** The game orientation at [timestampNanos], interpolated between the two latest readings when they bracket it. */
+    /** The game orientation at [timestampNanos], interpolated between the readings either side; null from before the sensor started. */
     private fun gameAt(timestampNanos: Long): Quaternion? {
-        val latest = latestGame ?: return null
-        val previous = previousGame
-        if (previous == null || timestampNanos >= latest.timestampNanos) return latest.q
-        if (timestampNanos <= previous.timestampNanos) return previous.q
-        val t = (timestampNanos - previous.timestampNanos).toDouble() / (latest.timestampNanos - previous.timestampNanos)
-        return Quaternion.slerp(previous.q, latest.q, t)
+        val i = games.indexOfLast { it.timestampNanos <= timestampNanos }
+        // Older than a full history is beyond any real delay; its oldest reading still keeps the heading from freezing.
+        if (i < 0) return games.firstOrNull()?.q?.takeIf { games.size == MAX_GAMES }
+        val before = games[i]
+        val after = games.getOrNull(i + 1) ?: return before.q
+        val t = (timestampNanos - before.timestampNanos).toDouble() / (after.timestampNanos - before.timestampNanos)
+        return Quaternion.slerp(before.q, after.q, t)
     }
 
     companion object {
@@ -131,6 +131,7 @@ class HeadingFusion(private val timeConstantSeconds: Double = DEFAULT_TIME_CONST
 
         /** Over half a second of readings at SENSOR_DELAY_GAME, far more than one sensor trails the other. */
         private const val MAX_PENDING = 32
+        private const val MAX_GAMES = 32
 
         /**
          * The heading by which the game world frame must be turned about up to match magnetic ENU,

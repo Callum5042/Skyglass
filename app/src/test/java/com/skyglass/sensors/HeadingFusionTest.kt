@@ -211,4 +211,37 @@ class HeadingFusionTest {
         fusion.onGameRotation(pose(50.0), stepNanos)
         assertEquals(15.0, offsetDeg(fusion), 1e-6)
     }
+
+    @Test
+    fun whilePanning_aReadingDeliveredLateIsStillMatchedToItsOwnTime() {
+        for (lagSteps in listOf(1, 3, 5, 25)) { // up to half a second behind the game sensor
+            val fusion = HeadingFusion(tau)
+            fun headingAt(nanos: Long) = 90.0 * nanos / 1e9
+            for (i in 0L..500L) {
+                fusion.onGameRotation(pose(headingAt(i * stepNanos)), i * stepNanos)
+                val rvTime = (i - lagSteps) * stepNanos + stepNanos / 2
+                if (rvTime >= 0) fusion.onRotationVector(inFrame(15.0, pose(headingAt(rvTime))), rvTime)
+            }
+            assertEquals("lag $lagSteps", 15.0, offsetDeg(fusion), 1e-6)
+        }
+    }
+
+    @Test
+    fun aReadingLaterThanTheHistoryHolds_stillCorrectsTheHeading() {
+        val fusion = HeadingFusion(tau)
+        val game = pose(30.0)
+        for (i in 0L..1_200L) {
+            fusion.onGameRotation(game, i * stepNanos)
+            if (i >= 100) fusion.onRotationVector(inFrame(if (i < 200) 0.0 else 40.0, game), (i - 100) * stepNanos)
+        }
+        assertEquals(40.0, offsetDeg(fusion), 0.01)
+    }
+
+    @Test
+    fun aReadingFromBeforeTheGameSensorStarted_isNotPaired() {
+        val fusion = HeadingFusion(tau)
+        fusion.onGameRotation(pose(50.0), 5 * stepNanos)
+        fusion.onRotationVector(inFrame(15.0, pose(0.0)), 0)
+        assertNull(fusion.yawOffsetRadians)
+    }
 }

@@ -51,7 +51,7 @@ class SolarSystemTest {
         val burgos = at("2026-08-12T18:27:00Z", 42.34, -3.70)
         val topocentric = separationDeg(burgos.of(SkyBody.MOON), burgos.of(SkyBody.SUN))
         assertTrue("topocentric separation $topocentric°", topocentric < 0.25)
-        assertEquals("geocentric elongation", 0.8, burgos.of(SkyBody.MOON).elongationDeg, 0.3)
+        assertEquals("as the observer sees it", topocentric, burgos.of(SkyBody.MOON).elongationDeg, 1e-6)
         assertTrue(burgos.of(SkyBody.MOON).illuminatedFraction < 0.001)
     }
 

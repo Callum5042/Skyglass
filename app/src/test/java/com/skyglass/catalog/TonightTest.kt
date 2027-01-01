@@ -142,4 +142,19 @@ class TonightTest {
         // Svalbard at midsummer: at its lowest the Sun is 90° − latitude − declination below the pole, 78.2 + 23.4 − 90.
         assertEquals(11.6, plan("2026-06-21T12:00:00Z", 78.2, 15.6).sun.altitudeDeg, 0.1)
     }
+
+    @Test
+    fun plan_leavesOutDeepSkyAndMeteors_whereTheSkyStaysBright() {
+        // The Perseids are active, but on Svalbard the Sun is still up at midnight on 12 August (78.2 + 14.9 − 90 = 3.1°).
+        val polar = plan("2026-08-12T12:00:00Z", 78.2, 15.6)
+        assertEquals(3.1, polar.sun.altitudeDeg, 0.3)
+        assertTrue(polar.deepSky.isEmpty())
+        assertTrue(polar.showers.isEmpty())
+        assertEquals(SkyBody.MOON, polar.moon.position.body)
+
+        // Midsummer in London has no full darkness either, but the Sun gets 15° down, past nautical twilight.
+        val london = plan("2026-06-21T12:00:00Z", 51.5, -0.1)
+        assertEquals(-15.1, london.sun.altitudeDeg, 0.2)
+        assertTrue(london.deepSky.isNotEmpty())
+    }
 }

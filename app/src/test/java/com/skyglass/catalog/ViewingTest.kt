@@ -206,9 +206,8 @@ class ViewingTest {
     }
 
     @Test
-    fun theSunKeepsItsOwnWarning_andAnUnknownSunChangesNothing() {
+    fun theSunKeepsItsOwnWarning() {
         assertEquals(Viewing.SunDanger, ViewingGuide.besideSun(Viewing.SunDanger, fromSun(0.0), sunAt(40.0)))
-        assertEquals(jupiter, ViewingGuide.besideSun(jupiter, fromSun(1.0), null))
     }
 
     @Test
@@ -220,5 +219,20 @@ class ViewingTest {
         val sun = SunInSky(sunDirection, SkyPlacement.of(sunDirection, jd, 51.5, -0.1).altitudeDeg)
         val position = bodies.first { it.body == SkyBody.JUPITER }
         assertEquals(Viewing.NearSun, ViewingGuide.besideSun(ViewingGuide.forBody(position.body, position.vmag, 6.5), position.direction, sun))
+    }
+
+    @Test
+    fun withoutALocation_theSunIsTakenToBeUp() {
+        // M44 is at ecliptic longitude 127.4°, latitude 1.3°; the Sun passes that longitude at the end of July.
+        val data = BundledSkyData.load()
+        val m44 = data.deepSky.indexOfFirst { it.id == "M44" }
+        val signs = ViewingGuide.forDeepSky(data.deepSky[m44], 6.5)
+        fun signsOn(iso: String): Viewing {
+            val jd = AstroTime.julianDate(epochMillis(iso))
+            return ViewingGuide.besideSun(signs, DeepSkyVertices.directions(data.deepSky, jd)[m44], SunInSky.assumedUp(jd))
+        }
+        assertEquals(Viewing.NearSun, signsOn("2027-07-31T00:00:00Z"))
+        assertEquals("25 days on, about 24° away", Viewing.NearSun, signsOn("2027-08-25T00:00:00Z"))
+        assertEquals("on the far side of the sky", signs, signsOn("2027-01-31T00:00:00Z"))
     }
 }

@@ -153,6 +153,16 @@ class SkyHitTestTest {
         assertEquals(listOf(1, 0), hits.map { it.index })
         assertEquals(hits.first(), hit(v, p.x, p.y))
     }
+
+    @Test
+    fun aStarJustOffTheScreenCannotBeTapped() {
+        // The right edge, x = 1080, is where x / −z = tan(30°) / 2 = 0.2887.
+        val inside = Vector3(0.286, 0.0, -1.0)
+        val outside = Vector3(0.292, 0.0, -1.0)
+        assertTrue(screenOf(outside).x in 1080.0..1095.0)
+        assertEquals(0, hit(vertices(Star(inside, 3f)), 1078.0, 1080.0)?.index)
+        assertNull(hit(vertices(Star(outside, 3f)), 1078.0, 1080.0))
+    }
 }
 
 class SkyHitTestBodiesTest {

@@ -192,6 +192,7 @@ fun SkyOverlay(
         moonNames.mapValues { (_, name) -> textMeasurer.measure(name, moonLabelStyle) }
     }
     val zoomHint = stringResource(R.string.moon_zoom_hint)
+    val moonHiddenHint = stringResource(R.string.navigation_moon_hidden)
     val bodyNames = SkyBody.entries.associateWith { stringResource(it.nameRes()) }
     val measuredBodyNames = remember(bodyNames, bodyLabelStyle) {
         bodyNames.mapValues { (_, name) -> textMeasurer.measure(name, bodyLabelStyle) }
@@ -418,10 +419,12 @@ fun SkyOverlay(
                     }
                 }
                 drawTargetMarker(point, radiusPx)
-                // A planet's moon is not drawn until the view is zoomed in far enough to separate it.
+                // A planet's moon is not drawn until the view is zoomed in far enough to separate it, nor behind its planet.
                 val targetMoon = (navigation.result.target as? SearchTarget.MoonTarget)?.let { t -> moons.firstOrNull { it.moon == t.moon } }
-                if (targetMoon != null && BodyAppearance.satelliteFade(targetMoon.separationTan, focalPx, density) < MOON_LABEL_MIN_FADE) {
-                    val layout = textMeasurer.measure(zoomHint, moonLabelStyle)
+                if (targetMoon != null &&
+                    (targetMoon.hidden || BodyAppearance.satelliteFade(targetMoon.separationTan, focalPx, density) < MOON_LABEL_MIN_FADE)
+                ) {
+                    val layout = textMeasurer.measure(if (targetMoon.hidden) moonHiddenHint else zoomHint, moonLabelStyle)
                     drawText(
                         layout,
                         color = NavigationColor,

@@ -243,4 +243,23 @@ class RiseSetTest {
         val moon = RiseSet.horizonDeg(SkyBody.MOON, 384_400.0 / SolarSystem.KM_PER_AU)
         assertEquals(-0.5667 - 0.2589, moon, 0.001)
     }
+
+    @Test
+    fun briefRiseAndSet_justAfterTheStart_isNotMissed_andOneJustBeforeItIsNotReported() {
+        // Up for ±3 minutes about a peak that comes round once a (sidereal) day, started at every half minute around it.
+        val peak = 2461000.5
+        val day = 1436.0 / 1440
+        for (half in -40..40) {
+            val start = peak + half * 0.5 / 1440
+            if (abs(abs(half) - 6) == 0) continue // starting exactly on the horizon
+            val times = RiseSet.find(start) { jd ->
+                val minutes = (jd - peak - day * Math.round((jd - peak) / day)) * 1440
+                0.5 - 0.5 / 9 * minutes * minutes
+            }
+            val expectedRise = if (half * 0.5 < -3) -3.0 else 1436.0 - 3
+            val expectedSet = if (half * 0.5 < 3) 3.0 else 1436.0 + 3
+            assertEquals("rise from ${half * 0.5} min", expectedRise, (times.riseJd!! - peak) * 1440, 0.05)
+            assertEquals("set from ${half * 0.5} min", expectedSet, (times.setJd!! - peak) * 1440, 0.05)
+        }
+    }
 }

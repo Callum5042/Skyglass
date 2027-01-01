@@ -29,7 +29,7 @@ enum class SkyBody(val planet: Planet? = null) {
  *   geocentric (the planets' parallax is under 0.003°).
  * @property vmag apparent visual magnitude
  * @property distanceAu distance from the Earth's centre
- * @property elongationDeg angular separation from the Sun, 0–180
+ * @property elongationDeg angular separation from the Sun as the observer sees it, 0–180
  * @property illuminatedFraction fraction of the visible disc that is lit, 0–1
  * @property sunDirection unit vector toward the Sun, same frame as [direction]; it orients the
  *   Moon's lit side
@@ -178,7 +178,7 @@ object SolarSystem {
             direction = topocentric,
             vmag = vmag,
             distanceAu = moon.distanceKm / KM_PER_AU,
-            elongationDeg = Math.toDegrees(elongation),
+            elongationDeg = angleBetweenDeg(topocentric, sunDirection),
             illuminatedFraction = (1 + cos(phaseAngle)) / 2,
             sunDirection = sunDirection,
             lunarPhaseDeg = AstroTime.normalizeDegrees(moon.longitudeDeg - sun.trueLongitudeDeg),

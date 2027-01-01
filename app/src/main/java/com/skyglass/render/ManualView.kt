@@ -57,6 +57,9 @@ data class ManualView(val altitudeDeg: Double, val azimuthDeg: Double, val smoot
         /** Turning to a search result: slow enough to see which way the view went. */
         const val TURN_SMOOTHING_SECONDS = 0.25
 
+        /** Where the view starts on a phone that cannot tell where it points: south, with the horizon in sight. */
+        val WITHOUT_SENSOR = ManualView(altitudeDeg = 25.0, azimuthDeg = 180.0)
+
         private const val MIN_COS_ALTITUDE_PER_HALF_VIEW = 0.6
 
         /** Beyond this altitude (up or down) the top of the screen says better than its centre which way the view faces. */

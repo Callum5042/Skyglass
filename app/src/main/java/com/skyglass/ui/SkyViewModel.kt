@@ -97,6 +97,9 @@ enum class CameraProblem {
 
     /** The preview would be drawn above the GL surface and hide the sky; see `CameraPreviewLayer`. */
     UNSUPPORTED,
+
+    /** Without an orientation the sky cannot be lined up with the image. */
+    NO_ROTATION_SENSOR,
 }
 
 /** The star the user tapped, with where it is in the sky so the overlay can ring it. */
@@ -129,8 +132,9 @@ data class SkyUiState(
     /** Null while the catalogue is loading. */
     val starCount: Int? = null,
     val observer: Observer? = null,
+    /** False if the phone cannot tell where it points; the view is then always moved by hand ([manualView]). */
     val hasRotationSensor: Boolean = true,
-    val compassAccuracy: Int = SensorManager.SENSOR_STATUS_UNRELIABLE,
+    val compassAccuracy: Int = SensorManager.SENSOR_STATUS_ACCURACY_HIGH,
     /** Something nearby disturbs the magnetic field enough that north is wrong. */
     val magneticInterference: Boolean = false,
     val locationEnabled: Boolean = true,
@@ -275,6 +279,7 @@ class SkyViewModel(application: Application) : AndroidViewModel(application) {
     private val _uiState = MutableStateFlow(
         SkyUiState(
             hasRotationSensor = orientationSensor.isAvailable,
+            manualView = !orientationSensor.isAvailable,
             limitingMagnitude = savedLimitingMagnitude,
             showHorizon = savedShowHorizon,
             showGrid = savedShowGrid,
@@ -296,6 +301,7 @@ class SkyViewModel(application: Application) : AndroidViewModel(application) {
         renderInputs.showConstellations = savedShowConstellations
         renderInputs.showConstellationArt = savedShowConstellationArt
         renderInputs.nightMode = savedNightMode
+        if (!orientationSensor.isAvailable) renderInputs.manualView = ManualView.WITHOUT_SENSOR
         viewModelScope.launch {
             val sky = withContext(Dispatchers.IO) {
                 val assets = application.assets
@@ -794,8 +800,9 @@ class SkyViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { if (it.manualView) it else it.copy(manualView = true) }
     }
 
-    /** Ends looking around by hand: the view shows where the phone points again. */
+    /** Ends looking around by hand: the view shows where the phone points again. No-op if the phone cannot tell. */
     fun followPhone() {
+        if (!orientationSensor.isAvailable) return
         renderInputs.manualView = null
         _uiState.update { if (it.manualView) it.copy(manualView = false) else it }
     }

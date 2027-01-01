@@ -1,7 +1,7 @@
 <resources>
     <string name="app_name">Skyglass</string>
 
-    <string name="status_no_rotation_sensor">This device has no rotation vector sensor, so Skyglass can’t tell where it’s pointing.</string>
+    <string name="status_no_rotation_sensor">This phone can’t tell where it’s pointing. Drag the sky to look around.</string>
     <string name="status_location_permission">Skyglass needs your location to work out which stars are overhead.</string>
     <string name="status_location_stale">Location is at least an hour old. The sky may be inaccurate if you’ve moved.</string>
     <string name="status_location_cached">Location is off. Showing the sky at your last known location.</string>
@@ -92,6 +92,7 @@
     <string name="viewing_beyond">Beyond these instruments</string>
     <string name="viewing_needs_beyond">Too faint for a 200 mm telescope from here</string>
     <string name="viewing_sun_danger">Never look at it without a solar filter</string>
+    <string name="viewing_near_sun">Too close to the Sun to look for safely</string>
     <string name="viewing_closer_binoculars">Binoculars show %1$s.</string>
     <string name="viewing_closer_small_telescope">A small telescope shows %1$s.</string>
     <string name="viewing_closer_large_telescope">A large telescope shows %1$s.</string>
@@ -166,6 +167,7 @@
     <string name="status_camera_permission_blocked">Camera permission is blocked. Allow it in the app settings to use the camera view.</string>
     <string name="status_camera_unavailable">The camera could not be opened. Showing the enhanced sky.</string>
     <string name="status_camera_unsupported">The camera view isn’t supported on this device. Showing the enhanced sky.</string>
+    <string name="status_camera_no_rotation_sensor">The camera view needs a phone that can tell where it’s pointing. Showing the enhanced sky.</string>
     <string name="status_camera_waiting">Waiting for the camera. It may be in use by another app.</string>
     <string name="action_open_settings">Open settings</string>
 

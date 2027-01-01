@@ -92,8 +92,7 @@ class StarNamer(
 
     /** "α Canis Majoris" or "61 Cygni"; Bayer wins over Flamsteed. Null without a constellation. */
     fun designation(star: Star): String? {
-        val constellationAbbr = star.constellation ?: return null
-        val constellation = genitives[constellationAbbr] ?: constellationAbbr
+        val constellation = genitive(star) ?: return null
         val bayer = star.bayer
         val flamsteed = star.flamsteed
         val prefix = when {
@@ -103,6 +102,14 @@ class StarNamer(
         }
         return "$prefix $constellation"
     }
+
+    /** "9 Canis Majoris", also for a star that goes by its Bayer letter; null without a Flamsteed number. */
+    fun flamsteedDesignation(star: Star): String? {
+        val constellation = genitive(star) ?: return null
+        return star.flamsteed?.let { "$it $constellation" }
+    }
+
+    private fun genitive(star: Star): String? = star.constellation?.let { genitives[it] ?: it }
 
     companion object {
         private val GREEK = mapOf(

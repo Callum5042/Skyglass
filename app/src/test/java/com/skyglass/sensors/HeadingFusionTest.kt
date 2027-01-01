@@ -6,13 +6,13 @@ import com.skyglass.assertVecEquals
 import com.skyglass.math.Matrix3
 import com.skyglass.math.Quaternion
 import com.skyglass.math.Vector3
+import kotlin.math.abs
+import kotlin.math.acos
+import kotlin.math.exp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
-import kotlin.math.abs
-import kotlin.math.acos
-import kotlin.math.exp
 
 class HeadingFusionTest {
 
@@ -172,5 +172,43 @@ class HeadingFusionTest {
         fusion.onGameRotation(pose(0.0), 0)
         fusion.onRotationVector(inFrame(-50.0, pose(0.0)), 0)
         assertEquals(-50.0, offsetDeg(fusion), 1e-9)
+    }
+
+    @Test
+    fun whenEachReadingArrivesJustBeforeTheGameReadingItIsNewerThan_theHeadingIsStillFollowed() {
+        for (lagSteps in listOf(0, 1, 5)) { // how many readings late the game sensor is delivered, besides the 0.1 ms
+            val fusion = HeadingFusion(tau)
+            val game = pose(30.0)
+            fusion.onGameRotation(game, 0)
+            fusion.onRotationVector(inFrame(0.0, game), 0)
+            for (i in 1..1_000) { // 20 s, ten time constants
+                fusion.onRotationVector(inFrame(40.0, game), i * stepNanos + 100_000)
+                if (i > lagSteps) fusion.onGameRotation(game, (i - lagSteps) * stepNanos)
+            }
+            assertEquals("lag $lagSteps", 40.0, offsetDeg(fusion), 0.01)
+        }
+    }
+
+    @Test
+    fun aGameSensorFurtherBehindThanTheQueueHolds_stillCorrectsTheHeading() {
+        val fusion = HeadingFusion(tau)
+        val game = pose(30.0)
+        fusion.onGameRotation(game, 0)
+        fusion.onRotationVector(inFrame(0.0, game), 0)
+        for (i in 1..1_000) {
+            fusion.onRotationVector(inFrame(40.0, game), i * stepNanos)
+            if (i > 50) fusion.onGameRotation(game, (i - 50) * stepNanos)
+        }
+        assertEquals(40.0, offsetDeg(fusion), 0.01)
+    }
+
+    @Test
+    fun theFirstGameReading_isPairedWithTheNewestWaitingReading() {
+        val fusion = HeadingFusion(tau)
+        // Turning before the game sensor starts: the older readings are of other poses.
+        fusion.onRotationVector(inFrame(15.0, pose(0.0)), 0)
+        fusion.onRotationVector(inFrame(15.0, pose(50.0)), stepNanos)
+        fusion.onGameRotation(pose(50.0), stepNanos)
+        assertEquals(15.0, offsetDeg(fusion), 1e-6)
     }
 }

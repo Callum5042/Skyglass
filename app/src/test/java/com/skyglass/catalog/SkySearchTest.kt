@@ -244,4 +244,29 @@ class SkySearchTest {
         assertEquals(here, titan.directionIn(emptyList(), listOf(PlanetMoonPosition(PlanetMoon.TITAN, here, 8.4, offset, false, 1e-4))))
         assertNull("no position known yet", titan.directionIn(emptyList()))
     }
+
+    @Test
+    fun aFlamsteedNumberFindsAStarThatGoesByItsBayerLetter() {
+        assertEquals("Sirius", titles("9 canis majoris").first())
+        assertEquals("Betelgeuse", titles("58 Orionis").first())
+    }
+
+    @Test
+    fun aNumberIsNotMatchedFromItsMiddle() {
+        assertEquals(emptyList<String>(), titles("1 cygni"))
+        assertEquals(emptyList<String>(), titles("8 orionis"))
+    }
+
+    @Test
+    fun bundledCatalogue_findsEveryStarByItsFlamsteedDesignation() {
+        val wrong = data.nakedEye.mapNotNull { star ->
+            val query = bundledNamer.flamsteedDesignation(star) ?: return@mapNotNull null
+            val found = bundled.search(query).firstOrNull()?.target as? SearchTarget.StarTarget
+            // The parts of a double star share a number, so finding its brighter part is right.
+            val hit = data.nakedEye.firstOrNull { it.hr == found?.hr }
+            "$query -> HR ${found?.hr}".takeIf { hit?.flamsteed != star.flamsteed || hit?.constellation != star.constellation }
+        }
+        assertEquals(emptyList<String>(), wrong)
+        assertEquals(424, bundledHrs("1 Ursae Minoris").first()) // Polaris, and not 11 Ursae Minoris
+    }
 }

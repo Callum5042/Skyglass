@@ -41,6 +41,7 @@ import com.skyglass.catalog.Darkness
 import com.skyglass.catalog.Instrument
 import com.skyglass.catalog.SearchTarget
 import com.skyglass.catalog.SkyHeight
+import com.skyglass.catalog.SunInSky
 import com.skyglass.catalog.Tonight
 import com.skyglass.catalog.TonightMoon
 import com.skyglass.catalog.TonightShower
@@ -122,12 +123,14 @@ fun TonightPanel(
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 4.dp),
             )
         }
-        val moon = moonRow(plan.moon, plan.nowJd)
+        val moon = moonRow(plan.moon, plan.sun, plan.nowJd)
         val planets = plan.planets.map { planet ->
             TonightRow(
                 SearchTarget.BodyTarget(planet.position.body),
                 stringResource(planet.position.body.nameRes()),
-                ViewingGuide.forBody(planet.position.body, planet.position.vmag, viewingLimit),
+                ViewingGuide.besideSun(
+                    ViewingGuide.forBody(planet.position.body, planet.position.vmag, viewingLimit), planet.position.direction, plan.sun,
+                ),
                 planet.setJd?.let { stringResource(R.string.tonight_sets, eventTimeText(it, plan.nowJd)) } ?: stringResource(R.string.tonight_up_all_night),
                 whereText(planet.placement),
             )
@@ -146,7 +149,7 @@ fun TonightPanel(
             TonightRow(
                 SearchTarget.DeepSkyTarget(item.obj.id),
                 item.obj.title,
-                ViewingGuide.forDeepSky(item.obj, viewingLimit),
+                ViewingGuide.besideSun(ViewingGuide.forDeepSky(item.obj, viewingLimit), item.direction, plan.sun),
                 stringResource(item.obj.type.nameRes()),
                 whereText(item.placement),
             )
@@ -228,7 +231,7 @@ private fun DarknessLines(plan: Tonight.Plan) {
 
 /** Phase and how much is lit, then when it sets if it is up, else when it rises. */
 @Composable
-private fun moonRow(moon: TonightMoon, nowJd: Double): TonightRow {
+private fun moonRow(moon: TonightMoon, sun: SunInSky, nowJd: Double): TonightRow {
     val position = moon.position
     val phase = stringResource(
         R.string.tonight_moon_phase,
@@ -247,7 +250,9 @@ private fun moonRow(moon: TonightMoon, nowJd: Double): TonightRow {
     return TonightRow(
         SearchTarget.BodyTarget(position.body),
         stringResource(R.string.body_moon),
-        ViewingGuide.forBody(position.body, position.vmag, ViewingGuide.DEFAULT_LIMITING_MAGNITUDE),
+        ViewingGuide.besideSun(
+            ViewingGuide.forBody(position.body, position.vmag, ViewingGuide.DEFAULT_LIMITING_MAGNITUDE), position.direction, sun,
+        ),
         stringResource(R.string.tonight_detail_pair, phase, event),
         where,
     )

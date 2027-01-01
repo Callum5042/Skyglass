@@ -100,6 +100,8 @@ object Tonight {
         /** The instant the Moon, planets and so on are for; [nowJd] when it is already dark. */
         val atJd: Double,
         val darkness: Darkness,
+        /** The Sun at [atJd], which is still up in the polar day; for [ViewingGuide.besideSun]. */
+        val sun: SunInSky,
         val moon: TonightMoon,
         val planets: List<TonightPlanet>,
         val showers: List<TonightShower>,
@@ -133,6 +135,8 @@ object Tonight {
         }
 
         val bodies = SolarSystem.positions(atJd, latitudeDeg, longitudeDeg)
+        val sunDirection = bodies.first { it.body == SkyBody.SUN }.direction
+        val sun = SunInSky(sunDirection, place(sunDirection, atJd).altitudeDeg)
         val moonPosition = bodies.first { it.body == SkyBody.MOON }
         val moon = TonightMoon(
             position = moonPosition,
@@ -167,7 +171,7 @@ object Tonight {
             .sortedBy { it.obj.vmag }
             .take(MAX_DEEP_SKY)
 
-        return Plan(nowJd, atJd, darkness, moon, planets, activeShowers, brightDeepSky)
+        return Plan(nowJd, atJd, darkness, sun, moon, planets, activeShowers, brightDeepSky)
     }
 
     /** The next spell of astronomical darkness, found by scanning the Sun's altitude like a rising and setting. */

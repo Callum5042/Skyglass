@@ -1,6 +1,9 @@
 package com.skyglass.catalog
 
+import com.skyglass.astro.RiseSet
 import com.skyglass.astro.SkyBody
+import com.skyglass.math.Vector3
+import kotlin.math.acos
 import kotlin.math.log10
 import kotlin.math.max
 
@@ -33,12 +36,18 @@ sealed interface Viewing {
     /** The Sun: never look at it, through anything, without a proper solar filter. */
     data object SunDanger : Viewing
 
+    /** Something else, but so near the Sun that looking for it risks looking at the Sun (see [ViewingGuide.besideSun]). */
+    data object NearSun : Viewing
+
     /** The object shows in [least] and anything bigger; [closerLook] is what a bigger one adds, if anything. */
     data class Needs(val least: Instrument, val closerLook: CloserLook? = null) : Viewing
 
     /** Too faint for every instrument, even the 200 mm telescope, from this sky. */
     data object BeyondReach : Viewing
 }
+
+/** Where the Sun is: its [direction] (equatorial of date) and its geometric altitude. */
+data class SunInSky(val direction: Vector3, val altitudeDeg: Double)
 
 /**
  * The least instrument that shows each kind of object under a sky whose naked-eye limiting magnitude
@@ -69,6 +78,27 @@ object ViewingGuide {
 
     /** A dark nebula at least this big (arcminutes) is a gap in the Milky Way the eye can see. */
     const val NAKED_EYE_DARK_NEBULA_ARCMIN = 60.0
+
+    /** Nearer the Sun than this, an object is lost in its glare and never worth looking for, day or night. */
+    const val SUN_GLARE_DEG = 10.0
+
+    /**
+     * While any of the Sun is up, binoculars swept about for something within this of it can land on
+     * the Sun. Once it has set they cannot, so Mercury and Venus keep their signs in twilight.
+     */
+    const val DAYLIGHT_SUN_DEG = 30.0
+
+    /**
+     * [viewing], or a warning in its place if the object at [direction] is too near the [sun] to look
+     * for safely. Every sign shown for a real object must go through this. [sun] is null until the
+     * observer's location is known.
+     */
+    fun besideSun(viewing: Viewing, direction: Vector3, sun: SunInSky?): Viewing {
+        if (sun == null || viewing == Viewing.SunDanger) return viewing
+        val separationDeg = Math.toDegrees(acos((direction dot sun.direction).coerceIn(-1.0, 1.0)))
+        val limitDeg = if (sun.altitudeDeg > RiseSet.SUN_HORIZON_DEG) DAYLIGHT_SUN_DEG else SUN_GLARE_DEG
+        return if (separationDeg < limitDeg) Viewing.NearSun else viewing
+    }
 
     /**
      * The limit the signs are worked out for: the faintest-stars [slider] if the user has set it (it is

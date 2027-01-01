@@ -136,8 +136,15 @@ class SkySearchIndex private constructor(private val entries: List<Entry>) {
             key.startsWith(query) -> PREFIX
             key.contains(" $query") -> WORD_START
             tokens.size > 1 && key.split(' ').let { words -> tokens.all { token -> words.any { it.startsWith(token) } } } -> ALL_WORDS_START
-            query.length >= MIN_SUBSTRING_LENGTH && key.contains(query) -> SUBSTRING
+            query.length >= MIN_SUBSTRING_LENGTH && containsInsideWord(key, query) -> SUBSTRING
             else -> NO_MATCH
+        }
+
+        /** Whether [key] contains [query], but not from the middle of a number: "1 orionis" is not "11 orionis". */
+        private fun containsInsideWord(key: String, query: String): Boolean {
+            var at = key.indexOf(query)
+            while (at > 0 && query[0].isDigit() && key[at - 1].isDigit()) at = key.indexOf(query, at + 1)
+            return at >= 0
         }
 
         /**
@@ -199,8 +206,9 @@ class SkySearchIndex private constructor(private val entries: List<Entry>) {
 
         /**
          * Every way of writing the star's name that someone might type: title, designation (with and
-         * without the Bayer superscript, so "alpha centauri" finds α¹ and α²), the catalogue's own
-         * abbreviation ("alpha cma", "61 cyg") and the HR number.
+         * without the Bayer superscript, so "alpha centauri" finds α¹ and α²), the Flamsteed designation
+         * ("9 canis majoris", even for α), the catalogue's own abbreviation ("alpha cma", "61 cyg") and
+         * the HR number.
          */
         private fun starKeys(star: Star, namer: StarNamer, description: StarDescription): Set<String> {
             val keys = LinkedHashSet<String>()
@@ -210,6 +218,7 @@ class SkySearchIndex private constructor(private val entries: List<Entry>) {
                 keys += normalized
                 if (star.bayerIndex != null) keys += normalized.replaceFirst(BAYER_INDEX, "$1")
             }
+            namer.flamsteedDesignation(star)?.let { keys += normalize(it) }
             val abbreviation = star.constellation?.let(::normalize)
             if (abbreviation != null) {
                 star.bayer?.let { bayer ->

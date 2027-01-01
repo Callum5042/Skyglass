@@ -1,5 +1,7 @@
 # Skyglass
 
+**iPhone:** [Build, test and download the simulator version](ios/README.md). The Android app below is unchanged.
+
 **Hold your phone up to the night sky and see what you're looking at.**
 
 Skyglass is a stargazing app for Android. Point your phone at any patch of sky and it shows the stars, constellations, planets and galaxies that are there, lined up with the real thing as you move. Tap anything to find out what it is. Ask it what's worth seeing tonight, and it will steer you there.
